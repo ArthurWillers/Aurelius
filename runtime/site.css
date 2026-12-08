@@ -1181,6 +1181,18 @@ h3 {
   min-height: 0;
 }
 
+/* Keep the details panel at a fixed height in fixed-height flex column
+   contexts (fullscreen / expanded / standalone) so selecting cards with
+   different content lengths never resizes .canvas-scroll and triggers a
+   diagram viewport jump via ResizeObserver. */
+.canvas-shell:fullscreen .canvas-detail,
+.canvas-shell.is-expanded .canvas-detail,
+.canvas-shell--standalone .canvas-detail {
+  flex: 0 0 auto;
+  height: 132px;
+  overflow: auto;
+}
+
 .canvas-standalone {
   overflow: hidden;
 }
@@ -1264,10 +1276,6 @@ h3 {
   line-height: 1.35;
   margin-top: 8px;
   max-width: none;
-}
-
-.canvas-shell--standalone .canvas-detail {
-  display: none;
 }
 
 @media (max-height: 760px) {
