@@ -34,27 +34,100 @@ export function plainHeading(value) {
     .trim();
 }
 
-export function extractSections(markdown) {
-  const sections = [];
-  let active = null;
+export function extractPreamble(markdown) {
+  const lines = String(markdown || "").split(/\r?\n/);
+  const preambleLines = [];
   let fenced = false;
-  const nextSlug = createHeadingSlugger();
-  for (const [lineIndex, line] of markdown.split(/\r?\n/).entries()) {
+  for (const line of lines) {
     if (/^```/.test(line.trim())) {
       fenced = !fenced;
+      preambleLines.push(line);
       continue;
     }
-    if (fenced) continue;
+    if (!fenced && /^(#{1,4})\s+(.+)$/.test(line)) {
+      break;
+    }
+    preambleLines.push(line);
+  }
+  return preambleLines.join("\n").trim();
+}
+
+export function extractSections(markdown, options = {}) {
+  const sections = [];
+  let active = null;
+  let activeMarkdown = [];
+  let activeDiagrams = [];
+  let activeDiagramIds = new Set();
+  const headingStack = [];
+  let fenced = false;
+  const nextSlug = createHeadingSlugger();
+  const documentPath = options.documentPath || "";
+
+  const flushActive = () => {
+    if (!active) return;
+    active.text = active.text.trim();
+    active.markdown = activeMarkdown.join("\n").trim();
+    active.diagrams = activeDiagrams;
+  };
+
+  for (const [lineIndex, line] of String(markdown || "").split(/\r?\n/).entries()) {
+    if (/^```/.test(line.trim())) {
+      fenced = !fenced;
+      if (active) activeMarkdown.push(line);
+      continue;
+    }
+    if (fenced) {
+      if (active) activeMarkdown.push(line);
+      continue;
+    }
     const heading = line.match(/^(#{1,4})\s+(.+)$/);
     if (heading) {
+      flushActive();
+      const level = heading[1].length;
       const title = plainHeading(heading[2]);
-      active = { id: nextSlug(title), level: heading[1].length, title, text: "", line: lineIndex + 1 };
+      const id = nextSlug(title);
+      while (headingStack.length && headingStack[headingStack.length - 1].level >= level) {
+        headingStack.pop();
+      }
+      headingStack.push({ level, title });
+      active = {
+        id,
+        level,
+        title,
+        text: "",
+        line: lineIndex + 1,
+        markdown: "",
+        headingPath: headingStack.map((item) => item.title),
+        href: documentPath ? documentPath + "#" + id : "#" + id,
+        diagrams: [],
+      };
+      activeMarkdown = [];
+      activeDiagrams = [];
+      activeDiagramIds = new Set();
       sections.push(active);
       continue;
     }
-    if (active && !line.trim().startsWith("{{")) active.text += (active.text ? " " : "") + line.trim();
+    if (!active) continue;
+    activeMarkdown.push(line);
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("{{")) {
+      active.text += (active.text ? " " : "") + trimmed;
+    } else {
+      const directive = trimmed.match(/^\{\{(?:diagram|canvas):([^}]+)\}\}$/);
+      if (directive) {
+        const diagramId = String(directive[1]).trim();
+        if (diagramId && !activeDiagramIds.has(diagramId)) {
+          activeDiagramIds.add(diagramId);
+          activeDiagrams.push({
+            id: diagramId,
+            api: path.posix.join("api", "diagrams", diagramId + ".json"),
+          });
+        }
+      }
+    }
   }
-  return sections.map((section) => ({ ...section, text: section.text.trim() }));
+  flushActive();
+  return sections;
 }
 
 export function safeAssetPath(reference) {

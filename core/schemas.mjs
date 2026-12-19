@@ -13,7 +13,7 @@ export function documentSchema() {
     additionalProperties: false,
     required: [
       "id", "title", "description", "type", "status", "visibility", "tags", "related", "sourceRefs",
-      "authors", "updated", "diagram", "body", "sections", "sourcePath", "visuals", "apiVersion",
+      "authors", "updated", "diagram", "preamble", "body", "sections", "sourcePath", "visuals", "apiVersion",
     ],
     properties: {
       id: slug,
@@ -28,6 +28,7 @@ export function documentSchema() {
       authors: stringList,
       updated: { type: ["string", "null"] },
       diagram: { anyOf: [slug, { type: "null" }] },
+      preamble: { type: "string" },
       body: { type: "string" },
       sections: { type: "array", items: { $ref: "#/$defs/section" } },
       visuals: { type: "array", items: { $ref: "#/$defs/visualReference" } },
@@ -38,13 +39,26 @@ export function documentSchema() {
       section: {
         type: "object",
         additionalProperties: false,
-        required: ["id", "level", "title", "text", "line"],
+        required: ["id", "level", "title", "text", "line", "markdown", "headingPath", "href", "diagrams"],
         properties: {
           id: nonEmptyString,
           level: { type: "integer", minimum: 1, maximum: 4 },
           title: nonEmptyString,
           text: { type: "string" },
           line: { type: "integer", minimum: 1 },
+          markdown: { type: "string" },
+          headingPath: { type: "array", minItems: 1, items: nonEmptyString },
+          href: nonEmptyString,
+          diagrams: { type: "array", items: { $ref: "#/$defs/sectionDiagramReference" } },
+        },
+      },
+      sectionDiagramReference: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "api"],
+        properties: {
+          id: slug,
+          api: nonEmptyString,
         },
       },
       visualReference: {

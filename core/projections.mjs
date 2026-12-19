@@ -69,7 +69,13 @@ export function searchProjection(document, diagrams) {
     title: document.title,
     description: document.description,
     tags: document.tags,
-    sections: document.sections,
+    sections: document.sections.map(({ id, level, title, text, line }) => ({
+      id,
+      level,
+      title,
+      text,
+      line,
+    })),
     visuals: diagrams
       .filter((diagram) => documentUsesDiagram(document, diagram.id))
       .map((diagram) => ({

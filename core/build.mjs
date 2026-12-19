@@ -14,6 +14,7 @@ import { messages, navigationItemIds, normalizedConfig, starterColors } from "./
 import {
   createHeadingSlugger,
   documentUsesDiagram,
+  extractPreamble,
   extractSections,
   parseMarkdown,
   plainHeading,
@@ -364,9 +365,12 @@ async function readDocuments() {
       authors: listValue(frontmatter.authors),
       updated: frontmatter.updated || null,
       diagram: frontmatter.diagram || null,
+      preamble: extractPreamble(parsed.body),
       body: parsed.body,
       raw,
-      sections: extractSections(parsed.body),
+      sections: extractSections(parsed.body, {
+        documentPath: documentOutputPath({ id: frontmatter.id }),
+      }),
       sourcePath: path.relative(siteRoot, file),
     });
   }
