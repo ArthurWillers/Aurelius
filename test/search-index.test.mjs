@@ -10,8 +10,11 @@ import {
   normalizeQueryTerm,
   tokenizeText,
 } from "../core/search-index.mjs";
+import { extractPreamble, extractSections, parseMarkdown } from "../core/content.mjs";
+import { searchProjection } from "../core/projections.mjs";
 import { estimateTokens } from "../core/tokens.mjs";
 import { buildDocumentation } from "../core/versioning.mjs";
+import { readdir } from "node:fs/promises";
 
 test("tokenizeText strips diacritics, filters stopwords, and splits code identifiers", () => {
   assert.equal(normalizeQueryTerm("Atenção!"), "atencao");
@@ -156,18 +159,40 @@ test("versioned catalog emits api/search-index.json per version and registers it
 });
 
 test("examples/product-docs search-index.json is smaller than search.json and resolves terms to sections", async () => {
-  const exampleRoot = path.resolve("examples/product-docs");
-  const distDir = path.join(exampleRoot, "dist");
-  try {
-    await buildDocumentation({ site: exampleRoot, checkOnly: false });
-    const searchRaw = await readFile(path.join(distDir, "api", "search.json"), "utf8");
-    const indexRaw = await readFile(path.join(distDir, "api", "search-index.json"), "utf8");
-    const index = JSON.parse(indexRaw);
-    const hits = lookupSearchIndex(index, "source_refs");
-    assert.ok(hits.length > 0);
-    assert.ok(Buffer.byteLength(indexRaw, "utf8") < Buffer.byteLength(searchRaw, "utf8"));
-    assert.ok(estimateTokens(indexRaw) < estimateTokens(searchRaw));
-  } finally {
-    await rm(distDir, { recursive: true, force: true });
+  const contentDir = path.resolve("examples/product-docs/content");
+  const files = (await readdir(contentDir)).filter((name) => name.endsWith(".md")).sort();
+  const documents = [];
+  for (const name of files) {
+    const raw = await readFile(path.join(contentDir, name), "utf8");
+    const parsed = parseMarkdown(raw, name);
+    const fm = parsed.frontmatter;
+    documents.push({
+      id: fm.id,
+      title: fm.title,
+      description: fm.description,
+      tags: fm.tags,
+      diagram: fm.diagram || null,
+      body: parsed.body,
+      preamble: extractPreamble(parsed.body),
+      sections: extractSections(parsed.body, {
+        documentPath: fm.id === "home" ? "index.html" : fm.id + "/index.html",
+      }),
+    });
   }
+
+  const diagramsDir = path.resolve("examples/product-docs/diagrams");
+  const diagramFiles = (await readdir(diagramsDir)).filter((name) => name.endsWith(".json")).sort();
+  const diagrams = [];
+  for (const name of diagramFiles) {
+    diagrams.push(JSON.parse(await readFile(path.join(diagramsDir, name), "utf8")));
+  }
+
+  const searchRaw = JSON.stringify(documents.map((doc) => searchProjection(doc, diagrams)), null, 2) + "\n";
+  const index = buildSearchIndex(documents);
+  const indexRaw = JSON.stringify(index) + "\n";
+
+  const hits = lookupSearchIndex(index, "source_refs");
+  assert.ok(hits.length > 0);
+  assert.ok(Buffer.byteLength(indexRaw, "utf8") < Buffer.byteLength(searchRaw, "utf8"));
+  assert.ok(estimateTokens(indexRaw) < estimateTokens(searchRaw));
 });

@@ -44,6 +44,7 @@ import {
   documentOutputPath,
   graphProjection,
   indexDiagramProjection,
+  projectDiagramMarkdown,
   publicDocumentProjection,
   searchProjection,
   visualReferencesForDocument,
@@ -1941,20 +1942,11 @@ function markdownForCopy(document, context) {
     const id = String(rawId).trim();
     const diagram = context.diagramMap.get(id);
     if (!diagram) return line;
-    const label = kind === "canvas" ? copy.canvas : copy.diagram;
-    const source = diagram._html
-      ? "> HTML visual source: `" + diagram.htmlSource + "`"
-      : diagram._mermaid
-        ? "> " + copy.declarativeSource + ": `" + mermaidSourceLabel(diagram, context.config) + "`"
-        : "";
-    return [
-      "> **" + label + ": " + diagram.title + "**",
-      "> " + diagram.description,
-      diagram.summary && diagram.summary !== diagram.description ? "> " + copy.semanticReading + ": " + diagram.summary : "",
-      "> " + copy.semanticSource + ": `diagrams/" + id + ".json`",
-      diagram.data ? "> " + copy.structuredData + ": `api/diagrams/" + id + ".json`" : "",
-      source,
-    ].filter(Boolean).join("\n");
+    const english = String(context.config.language || "").toLowerCase().startsWith("en");
+    return projectDiagramMarkdown(diagram, kind, copy, {
+      english,
+      mermaidSourceLabel: diagram._mermaid ? mermaidSourceLabel(diagram, context.config) : "",
+    });
   });
 }
 
