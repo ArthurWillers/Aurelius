@@ -58,6 +58,7 @@ import {
 } from "./shared.mjs";
 import { createValidationIssue, validate } from "./validation.mjs";
 import { analyzeTokenCost, formatTokenReport } from "./tokens.mjs";
+import { buildSearchIndex } from "./search-index.mjs";
 
 const frameworkRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
@@ -2257,6 +2258,7 @@ function renderManifestJson(config, versionNavigation = null) {
           index: "api/index.json",
           graph: "api/graph.json",
           search: "api/search.json",
+          searchIndex: "api/search-index.json",
           documents: "api/documents/{id}.json",
           diagrams: "api/diagrams/{id}.json",
           humanOverview: "llms.txt",
@@ -2286,6 +2288,7 @@ function renderLlmsIndex(config, documents, diagrams) {
     "- [Document index](api/index.json): structured discovery.",
     "- [Relationship graph](api/graph.json): how documents connect.",
     "- [Search](api/search.json): titles, tags, and sections.",
+    "- [Search index](api/search-index.json): compact inverted index (lowercase, no diacritics). Download it, look up a normalized term, then read the matching section in `api/documents/{id}.json`.",
     "- [Full corpus](llms-full.txt): every document as Markdown.", "",
     "## Documents", "",
     ...documents.map((document) => "- [" + document.title + "](./" + documentOutputPath(document).replace(/index\.html$/, "") + ") — " + document.description + " ([Markdown](./markdown/" + document.id + ".md) · [JSON](./api/documents/" + document.id + ".json))"),
@@ -2303,6 +2306,7 @@ function renderLlmsIndex(config, documents, diagrams) {
     "- [Índice de documentos](api/index.json): descoberta estruturada.",
     "- [Grafo de relações](api/graph.json): como os documentos se conectam.",
     "- [Busca](api/search.json): títulos, tags e seções.",
+    "- [Índice invertido](api/search-index.json): termo normalizado (minúsculo, sem acento) para documento e seção. Baixe o índice, consulte o termo e abra a seção correspondente em `api/documents/{id}.json`.",
     "- [Corpus completo](llms-full.txt): todos os documentos em Markdown.",
     "",
     "## Documentos",
@@ -2771,6 +2775,10 @@ async function build({
   await writeOutput(
     path.posix.join("api", "search.json"),
     JSON.stringify(search, null, 2) + "\n",
+  );
+  await writeOutput(
+    path.posix.join("api", "search-index.json"),
+    JSON.stringify(buildSearchIndex(documents)) + "\n",
   );
 
   for (const document of documents) {

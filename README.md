@@ -118,7 +118,7 @@ docs/
 └── assets/
 ```
 
-Each Markdown document has frontmatter with a stable `id`. Use `doc:` links for internal documents, `asset:` links for published assets, and `related` for explicit semantic relationships. The build writes human-facing HTML plus `llms.txt`, Markdown exports, and `api/` JSON projections for agents.
+Each Markdown document has frontmatter with a stable `id`. Use `doc:` links for internal documents, `asset:` links for published assets, and `related` for explicit semantic relationships. The build writes human-facing HTML plus `llms.txt`, Markdown exports, and `api/` JSON projections for agents (including `api/search-index.json` for compact term-to-section lookup).
 
 `visibility` is metadata, not access control: every document under `content/` is emitted into all projections. Protect internal deployments at the host or use separate site inputs, and never put secrets in a site. Local `source_refs` are checked as provenance but are not copied into the generated output.
 
