@@ -48,14 +48,14 @@ export function previewFilePath(outputDirectory, pathname) {
 export async function developDocumentation() {
   const siteArgument = optionValue("--site");
   if (!siteArgument) {
-    throw new Error("Informe o site: aurelius dev --site caminho/para/o-site");
+    throw new Error("Specify a site: aurelius dev --site path/to/site");
   }
 
   const siteRoot = path.resolve(process.cwd(), siteArgument);
   let { config, outputDirectory } = await configuredOutputDirectory(siteRoot);
   const port = Number(optionValue("--port") || 4173);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error("--port precisa estar entre 1 e 65535.");
+    throw new Error("--port must be between 1 and 65535.");
   }
 
   const versionedSite = await loadVersionedSite(siteRoot);
@@ -119,9 +119,9 @@ export async function developDocumentation() {
         await buildDocumentation({ site: siteRoot });
         ({ config, outputDirectory } = await configuredOutputDirectory(siteRoot));
         publishReload();
-        console.log("Documentação atualizada.");
+        console.log("Documentation rebuilt.");
       } catch (error) {
-        console.error("Falha ao atualizar:\n" + error.message);
+        console.error("Rebuild failed:\n" + error.message);
       } finally {
         rebuilding = false;
       }
@@ -166,7 +166,7 @@ export async function developDocumentation() {
       resolve();
     });
   });
-  console.log("Aurelius em http://127.0.0.1:" + port + " (Ctrl+C para encerrar)");
+  console.log("Aurelius running at http://127.0.0.1:" + port + " (Ctrl+C to stop)");
 
   const close = () => {
     watchers.forEach((watcher) => watcher.close());

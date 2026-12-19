@@ -87,7 +87,7 @@ async function ensureExists(file, message) {
   try {
     await access(file);
   } catch {
-    throw new Error(message || "Arquivo ausente: " + file);
+    throw new Error(message || "Missing file: " + file);
   }
 }
 
@@ -268,7 +268,7 @@ function starterOverviewDiagram() {
 
 export async function initializeDocumentation(targetArgument) {
   if (!targetArgument || targetArgument.startsWith("-")) {
-    throw new Error("Informe a pasta: aurelius init caminho/para/documentacao");
+    throw new Error("Specify a directory: aurelius init path/to/docs");
   }
 
   const targetDirectory = path.resolve(process.cwd(), targetArgument);
@@ -277,11 +277,11 @@ export async function initializeDocumentation(targetArgument) {
     : path.dirname(targetDirectory);
   if (!(await isEmptyOrMissing(targetDirectory))) {
     throw new Error(
-      "A pasta de destino precisa estar vazia: " + targetDirectory,
+      "Target directory must be empty: " + targetDirectory,
     );
   }
 
-  const title = optionValue("--title") || "Nova documentação";
+  const title = optionValue("--title") || "New documentation";
   const suppliedLogo = optionValue("--logo");
   const detectedLogo = suppliedLogo ? null : await automaticallyDetectedLogo();
   const selectedLogo = suppliedLogo
@@ -292,13 +292,13 @@ export async function initializeDocumentation(targetArgument) {
     const logoPath = selectedLogo;
     const extension = path.extname(logoPath).toLowerCase();
     if (![".svg", ".png", ".jpeg", ".jpg"].includes(extension)) {
-      throw new Error("--logo aceita somente arquivos .svg, .png, .jpeg ou .jpg.");
+      throw new Error("--logo only accepts .svg, .png, .jpeg, or .jpg files.");
     }
-    await ensureExists(logoPath, "Logo ausente: " + logoPath);
+    await ensureExists(logoPath, "Missing logo: " + logoPath);
     logoFileName = "logo" + extension;
   }
   const skillsSource = path.join(frameworkRoot, ".agents", "skills");
-  await ensureExists(skillsSource, "Skills portáteis do Aurelius ausentes no pacote instalado.");
+  await ensureExists(skillsSource, "Portable Aurelius skills are missing from the installed package.");
   await Promise.all([
     mkdir(path.join(targetDirectory, "assets"), { recursive: true }),
     mkdir(path.join(targetDirectory, "content"), { recursive: true }),
@@ -328,9 +328,9 @@ export async function initializeDocumentation(targetArgument) {
     cp(skillsSource, path.join(projectDirectory, ".agents", "skills"), { recursive: true }),
   ]);
 
-  console.log("Site Aurelius criado em " + targetDirectory);
-  console.log("Skills Aurelius copiadas para " + path.join(projectDirectory, ".agents", "skills"));
-  if (detectedLogo) console.log("Logo detectado: " + detectedLogo);
+  console.log("Aurelius site created in " + targetDirectory);
+  console.log("Aurelius skills copied to " + path.join(projectDirectory, ".agents", "skills"));
+  if (detectedLogo) console.log("Detected logo: " + detectedLogo);
 }
 
 async function readDocuments() {
@@ -351,7 +351,7 @@ async function readDocuments() {
       "visibility",
     ]) {
       if (!frontmatter[key])
-        throw new Error("Campo " + key + " ausente em " + file);
+        throw new Error("Missing field " + key + " in " + file);
     }
 
     documents.push({
@@ -429,7 +429,7 @@ function resolveSiteSource(reference, label) {
   const absolute = path.resolve(siteRoot, String(reference || ""));
   const relative = path.relative(siteRoot, absolute);
   if (!reference || !relative || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
-    throw new Error(label + " precisa apontar para um arquivo dentro do site: " + reference);
+    throw new Error(label + " must point to a file inside the site: " + reference);
   }
   return absolute;
 }
@@ -448,23 +448,23 @@ async function readDiagrams() {
     diagram.sourceRefs = diagram.sourceRefs || [];
     if (diagram.source !== undefined) {
       if (!diagram.source || typeof diagram.source !== "object" || Array.isArray(diagram.source)) {
-        throw new Error("source precisa ser um objeto em " + diagram.sourcePath);
+        throw new Error("source must be an object in " + diagram.sourcePath);
       }
       if (diagram.source.language !== "mermaid") {
-        throw new Error("Linguagem declarativa não suportada em " + diagram.sourcePath + ": " + (diagram.source.language || "(ausente)"));
+        throw new Error("Unsupported declarative language in " + diagram.sourcePath + ": " + (diagram.source.language || "(missing)"));
       }
       const hasPath = typeof diagram.source.path === "string" && diagram.source.path.trim();
       const hasCode = typeof diagram.source.code === "string" && diagram.source.code.trim();
       if (Boolean(hasPath) === Boolean(hasCode)) {
-        throw new Error("source precisa declarar exatamente um de path ou code em " + diagram.sourcePath);
+        throw new Error("source must declare either path or code in " + diagram.sourcePath);
       }
       let mermaidCode = diagram.source.code;
       if (hasPath) {
         if (!/\.(?:mmd|mermaid)$/i.test(diagram.source.path)) {
-          throw new Error("Fonte Mermaid precisa usar a extensão .mmd ou .mermaid: " + diagram.source.path);
+          throw new Error("Mermaid source must use .mmd or .mermaid: " + diagram.source.path);
         }
         const mermaidPath = resolveSiteSource(diagram.source.path, "source.path");
-        await ensureExists(mermaidPath, "Fonte Mermaid ausente: " + diagram.source.path);
+        await ensureExists(mermaidPath, "Missing Mermaid source: " + diagram.source.path);
         mermaidCode = await readFile(mermaidPath, "utf8");
       }
       const parsed = await validateMermaidSource(mermaidCode, diagram);
@@ -474,22 +474,22 @@ async function readDiagrams() {
       diagram.declarativeAnalysis = parsed.analysis;
     }
     if (diagram.source && (diagram.htmlSource || diagram.svgSource)) {
-      throw new Error("source declarativo não pode ser combinado com htmlSource ou svgSource em " + diagram.sourcePath);
+      throw new Error("Declarative source cannot be combined with htmlSource or svgSource in " + diagram.sourcePath);
     }
     if (diagram.htmlSource) {
       if (!/\.html?$/i.test(diagram.htmlSource)) {
-        throw new Error("htmlSource precisa apontar para um arquivo .html: " + diagram.htmlSource);
+        throw new Error("htmlSource must point to an .html file: " + diagram.htmlSource);
       }
       const htmlPath = resolveSiteSource(diagram.htmlSource, "htmlSource");
-      await ensureExists(htmlPath, "Artefato HTML ausente: " + diagram.htmlSource);
+      await ensureExists(htmlPath, "Missing HTML artifact: " + diagram.htmlSource);
       diagram._html = validateHtmlArtifact(await readFile(htmlPath, "utf8"), diagram);
     }
     if (diagram.svgSource) {
       if (path.extname(diagram.svgSource).toLowerCase() !== ".svg") {
-        throw new Error("svgSource precisa apontar para um arquivo .svg: " + diagram.svgSource);
+        throw new Error("svgSource must point to an .svg file: " + diagram.svgSource);
       }
       const svgPath = resolveSiteSource(diagram.svgSource, "svgSource");
-      await ensureExists(svgPath, "Artefato SVG ausente: " + diagram.svgSource);
+      await ensureExists(svgPath, "Missing SVG artifact: " + diagram.svgSource);
       diagram._svg = validateAccessibleSvg(await readFile(svgPath, "utf8"), diagram);
     }
     if (diagram._html && !diagram._svg) diagram._svg = inlineSvgFromHtmlArtifact(diagram);
@@ -2066,7 +2066,7 @@ function renderNavigation(currentDocument, documents, config, logoDataUrl, versi
       '" alt="' +
       escapeAttribute(config.brand.logoAlt) +
       '"><span class="brand-title">' +
-      escapeHtml(config.brand.title || "Documentação") +
+      escapeHtml(config.brand.title || "Documentation") +
       '</span><span class="brand-kicker">' +
       escapeHtml(config.brand.kicker || config.framework?.name || "aurelius") +
       "</span></a>",
@@ -2402,7 +2402,7 @@ async function canonicalDestination(target) {
 async function assertSafeOutputDirectory(runtimeDirectory) {
   const relative = path.relative(siteRoot, outputDirectory);
   if (!relative || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
-    throw new Error("outputDirectory precisa ser um subdiretório do site: " + outputDirectory);
+    throw new Error("outputDirectory must be a subdirectory of the site: " + outputDirectory);
   }
   const protectedPaths = [
     path.join(siteRoot, "site.config.json"),
@@ -2417,8 +2417,8 @@ async function assertSafeOutputDirectory(runtimeDirectory) {
   const conflict = conflictIndex >= 0 ? protectedPaths[conflictIndex] : null;
   if (conflict) {
     throw new Error(
-      "outputDirectory não pode coincidir nem ficar dentro de uma fonte do site: " +
-        path.relative(siteRoot, conflict) + ". Use uma pasta dedicada, como `dist`.",
+      "outputDirectory cannot match or sit inside a site source path: " +
+        path.relative(siteRoot, conflict) + ". Use a dedicated folder such as `dist`.",
     );
   }
 }
@@ -2439,33 +2439,34 @@ function issueFromError(error, siteRootPath) {
   };
 
   let match;
-  if ((match = message.match(/^Frontmatter ausente em (.+)$/))) {
+  if ((match = message.match(/^(?:Frontmatter ausente em|Missing frontmatter in) (.+)$/))) {
     code = "missing-frontmatter";
     file = normalizePath(match[1].trim());
     line = 1;
-    expected = "Bloco de frontmatter delimitado por --- no início do arquivo.";
-    suggestion = "Adicione o cabeçalho YAML entre linhas --- com id, title, description, type, status e visibility.";
-  } else if ((match = message.match(/^Campo (\S+) ausente em (.+)$/))) {
+    expected = "Frontmatter block delimited by --- at the top of the file.";
+    suggestion = "Add a YAML header between --- lines with id, title, description, type, status, and visibility.";
+  } else if ((match = message.match(/^(?:Campo (\S+) ausente em|Missing field (\S+) in) (.+)$/))) {
+    const fieldName = match[1] || match[2];
     code = "missing-frontmatter-field";
-    file = normalizePath(match[2].trim());
+    file = normalizePath(match[3].trim());
     line = 1;
-    expected = "Campo obrigatório '" + match[1] + "' no frontmatter.";
-    suggestion = "Adicione '" + match[1] + ": <valor>' no frontmatter.";
-  } else if ((match = message.match(/^Configuração ausente: (.+)$/))) {
+    expected = "Required frontmatter field '" + fieldName + "'.";
+    suggestion = "Add '" + fieldName + ": <value>' to frontmatter.";
+  } else if ((match = message.match(/^(?:Configuração ausente:|Missing config:) (.+)$/))) {
     code = "missing-config";
     file = normalizePath(match[1].trim());
-    expected = "Arquivo site.config.json na raiz do site.";
-  } else if ((match = message.match(/^Logo ausente: (.+)$/))) {
+    expected = "site.config.json at the site root.";
+  } else if ((match = message.match(/^(?:Logo ausente:|Missing logo:) (.+)$/))) {
     code = "missing-logo";
     file = normalizePath(match[1].trim());
-    expected = "Arquivo de logo existente em brand.logoSource.";
+    expected = "Existing logo file at brand.logoSource.";
   } else if (message.includes("brand.logoSource")) {
     code = "invalid-config";
     file = "site.config.json";
-    expected = "Propriedade brand.logoSource apontando para um arquivo de imagem no site.";
-  } else if (/mermaid|Artefato HTML|Artefato SVG|htmlSource|svgSource|source declarativo|source precisa/i.test(message)) {
+    expected = "brand.logoSource pointing to an image file inside the site.";
+  } else if (/mermaid|HTML artifact|SVG artifact|Artefato HTML|Artefato SVG|htmlSource|svgSource|Declarative source|source declarativo|source must|source precisa/i.test(message)) {
     code = "invalid-diagram";
-    const fileMatch = message.match(/(?:em|ausente:)\s+([^\s]+\.(?:json|mmd|mermaid|html?|svg))/i);
+    const fileMatch = message.match(/(?:in|em|Missing Mermaid source:|Missing HTML artifact:|Missing SVG artifact:|ausente:)\s+([^\s]+\.(?:json|mmd|mermaid|html?|svg))/i);
     if (fileMatch) file = normalizePath(fileMatch[1]);
   } else if (error instanceof SyntaxError) {
     code = "invalid-json";
@@ -2489,7 +2490,7 @@ async function build({
   }
   if (!siteRoot) {
     throw new Error(
-      "Informe o site a gerar: aurelius build --site caminho/para/o-site",
+      "Specify a site to build: aurelius build --site path/to/site",
     );
   }
 
@@ -2518,12 +2519,12 @@ async function build({
 
   if (!config.brand || !config.brand.logoSource) {
     throw new Error(
-      "A configuração da marca precisa declarar brand.logoSource",
+      "Brand configuration must declare brand.logoSource",
     );
   }
 
   const logoSource = resolveSiteSource(config.brand.logoSource, "brand.logoSource");
-  await ensureExists(logoSource, "Logo ausente: " + config.brand.logoSource);
+  await ensureExists(logoSource, "Missing logo: " + config.brand.logoSource);
   const logoDataUrl =
     "data:" +
     logoMimeType(logoSource) +
@@ -2576,7 +2577,7 @@ async function build({
       renderManifestJson,
     });
     console.log(
-      "Documentação válida: " +
+      "Documentation is valid: " +
         documents.length +
         " documentos e " +
         diagrams.length +
@@ -2817,7 +2818,7 @@ async function build({
   }
 
   console.log(
-    "Documentação gerada em " + path.relative(process.cwd(), outputDirectory),
+    "Documentation built in " + path.relative(process.cwd(), outputDirectory),
   );
 }
 

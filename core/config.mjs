@@ -14,12 +14,12 @@ function isRecord(value) {
 
 function assertString(value, field, { allowEmpty = false } = {}) {
   if (typeof value !== "string" || (!allowEmpty && !value.trim())) {
-    throw new Error("Configuração inválida: `" + field + "` precisa ser uma string" + (allowEmpty ? "." : " não vazia."));
+    throw new Error("Invalid config: `" + field + "` must be a " + (allowEmpty ? "string." : "non-empty string."));
   }
 }
 
 function validateNavigationItems(items, field) {
-  if (!Array.isArray(items)) throw new Error("Configuração inválida: `" + field + "` precisa ser uma lista.");
+  if (!Array.isArray(items)) throw new Error("Invalid config: `" + field + "` must be an array.");
   for (const [index, item] of items.entries()) {
     if (typeof item === "string" && item.trim()) continue;
     if (isRecord(item) && Array.isArray(item.items)) {
@@ -27,19 +27,19 @@ function validateNavigationItems(items, field) {
       validateNavigationItems(item.items, field + "[" + index + "].items");
       continue;
     }
-    throw new Error("Configuração inválida: `" + field + "[" + index + "]` precisa ser um ID ou grupo de navegação.");
+    throw new Error("Invalid config: `" + field + "[" + index + "]` must be a document ID or navigation group.");
   }
 }
 
 export function validateRawConfig(config) {
-  if (!isRecord(config)) throw new Error("Configuração inválida: `site.config.json` precisa conter um objeto JSON.");
+  if (!isRecord(config)) throw new Error("Invalid config: `site.config.json` must contain a JSON object.");
 
   for (const field of ["language", "siteTitle", "siteDescription", "outputDirectory"]) {
     if (config[field] !== undefined) assertString(config[field], field);
   }
   for (const field of ["brand", "framework", "colors", "footer"]) {
     if (config[field] !== undefined && !isRecord(config[field])) {
-      throw new Error("Configuração inválida: `" + field + "` precisa ser um objeto.");
+      throw new Error("Invalid config: `" + field + "` must be an object.");
     }
   }
   if (config.brand) {
@@ -68,20 +68,20 @@ export function validateRawConfig(config) {
       if (config.navigation.labelPrefix !== undefined) assertString(config.navigation.labelPrefix, "navigation.labelPrefix", { allowEmpty: true });
       if (config.navigation.primary !== undefined) validateNavigationItems(config.navigation.primary, "navigation.primary");
       if (config.navigation.sections !== undefined) {
-        if (!Array.isArray(config.navigation.sections)) throw new Error("Configuração inválida: `navigation.sections` precisa ser uma lista.");
+        if (!Array.isArray(config.navigation.sections)) throw new Error("Invalid config: `navigation.sections` must be an array.");
         for (const [index, section] of config.navigation.sections.entries()) {
-          if (!isRecord(section)) throw new Error("Configuração inválida: `navigation.sections[" + index + "]` precisa ser um objeto.");
+          if (!isRecord(section)) throw new Error("Invalid config: `navigation.sections[" + index + "]` must be an object.");
           assertString(section.label, "navigation.sections[" + index + "].label");
           validateNavigationItems(section.items, "navigation.sections[" + index + "].items");
         }
       }
     } else {
-      throw new Error("Configuração inválida: `navigation` precisa ser uma lista ou objeto.");
+      throw new Error("Invalid config: `navigation` must be an array or object.");
     }
   }
 
   if (config.repository !== undefined && config.repository !== null) {
-    if (!isRecord(config.repository)) throw new Error("Configuração inválida: `repository` precisa ser `null` ou um objeto.");
+    if (!isRecord(config.repository)) throw new Error("Invalid config: `repository` must be `null` or an object.");
     assertString(config.repository.url, "repository.url");
   }
   if (config.versioning !== undefined) {
@@ -91,10 +91,10 @@ export function validateRawConfig(config) {
 }
 
 export function validateVersioningConfig(versioning) {
-  if (!isRecord(versioning)) throw new Error("Configuração inválida: `versioning` precisa ser um objeto.");
+  if (!isRecord(versioning)) throw new Error("Invalid config: `versioning` must be an object.");
   assertString(versioning.current, "versioning.current");
   if (!Array.isArray(versioning.versions) || versioning.versions.length < 2) {
-    throw new Error("Configuração inválida: `versioning.versions` precisa listar pelo menos duas versões completas.");
+    throw new Error("Invalid config: `versioning.versions` must list at least two complete versions.");
   }
 
   const ids = new Set();
@@ -104,45 +104,45 @@ export function validateVersioningConfig(versioning) {
   let currentVersion;
   for (const [index, version] of versioning.versions.entries()) {
     const field = "versioning.versions[" + index + "]";
-    if (!isRecord(version)) throw new Error("Configuração inválida: `" + field + "` precisa ser um objeto.");
+    if (!isRecord(version)) throw new Error("Invalid config: `" + field + "` must be an object.");
     assertString(version.id, field + ".id");
     assertString(version.label, field + ".label");
     assertString(version.site, field + ".site");
     assertString(version.path, field + ".path", { allowEmpty: true });
     if (!/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(version.id)) {
-      throw new Error("Configuração inválida: `" + field + ".id` aceita letras minúsculas, números, pontos e hífens.");
+      throw new Error("Invalid config: `" + field + ".id` accepts lowercase letters, numbers, dots, underscores, and hyphens.");
     }
-    if (ids.has(version.id)) throw new Error("Configuração inválida: versão duplicada `" + version.id + "`.");
+    if (ids.has(version.id)) throw new Error("Invalid config: duplicate version `" + version.id + "`.");
     ids.add(version.id);
-    if (labels.has(version.label)) throw new Error("Configuração inválida: rótulo de versão duplicado `" + version.label + "`.");
+    if (labels.has(version.label)) throw new Error("Invalid config: duplicate version label `" + version.label + "`.");
     labels.add(version.label);
     const sourcePath = validateVersionPath(version.site, field + ".site", { allowEmpty: false });
-    if (sourcePaths.has(sourcePath)) throw new Error("Configuração inválida: site de versão duplicado `" + sourcePath + "`.");
+    if (sourcePaths.has(sourcePath)) throw new Error("Invalid config: duplicate version site `" + sourcePath + "`.");
     sourcePaths.add(sourcePath);
     const outputPath = validateVersionPath(version.path, field + ".path", { allowEmpty: true });
-    if (outputPaths.has(outputPath)) throw new Error("Configuração inválida: caminho de publicação duplicado `" + (outputPath || ".") + "`.");
+    if (outputPaths.has(outputPath)) throw new Error("Invalid config: duplicate output path `" + (outputPath || ".") + "`.");
     outputPaths.add(outputPath);
     if (version.id === versioning.current) currentVersion = { ...version, path: outputPath };
   }
 
-  if (!currentVersion) throw new Error("Configuração inválida: `versioning.current` não corresponde a uma versão listada.");
-  if (currentVersion.path !== "") throw new Error("A versão atual precisa ser publicada na raiz, com `path` vazio.");
+  if (!currentVersion) throw new Error("Invalid config: `versioning.current` does not match any listed version.");
+  if (currentVersion.path !== "") throw new Error("The current version must be published at the root with an empty `path`.");
   const orderedSourcePaths = [...sourcePaths].sort();
   for (let index = 0; index < orderedSourcePaths.length - 1; index += 1) {
     if (orderedSourcePaths[index + 1].startsWith(orderedSourcePaths[index] + "/")) {
-      throw new Error("Sites-fonte de versões não podem se sobrepor.");
+      throw new Error("Version source sites cannot overlap.");
     }
   }
   for (const version of versioning.versions) {
     const outputPath = validateVersionPath(version.path, "versioning.versions.path", { allowEmpty: true });
     if (version.id !== versioning.current && !outputPath.startsWith("versions/")) {
-      throw new Error("Versões secundárias precisam usar um caminho dentro de `versions/`.");
+      throw new Error("Secondary versions must use a path under `versions/`.");
     }
   }
   const orderedOutputPaths = [...outputPaths].filter(Boolean).sort();
   for (let index = 0; index < orderedOutputPaths.length - 1; index += 1) {
     if (orderedOutputPaths[index + 1].startsWith(orderedOutputPaths[index] + "/")) {
-      throw new Error("Caminhos de publicação de versões não podem se sobrepor.");
+      throw new Error("Version output paths cannot overlap.");
     }
   }
   return versioning;
@@ -150,15 +150,15 @@ export function validateVersioningConfig(versioning) {
 
 function validateVersionPath(value, field, { allowEmpty }) {
   if (typeof value !== "string" || (!allowEmpty && !value.trim())) {
-    throw new Error("Configuração inválida: `" + field + "` precisa ser um caminho relativo.");
+    throw new Error("Invalid config: `" + field + "` must be a relative path.");
   }
   if (value === "" && allowEmpty) return "";
   if (value.startsWith("/") || value.includes("\\") || value.includes("?") || value.includes("#")) {
-    throw new Error("Configuração inválida: `" + field + "` precisa ser um caminho URL relativo e sem consulta.");
+    throw new Error("Invalid config: `" + field + "` must be a relative URL path without query or fragment.");
   }
   const segments = value.split("/");
   if (segments.some((segment) => !segment || segment === "." || segment === "..")) {
-    throw new Error("Configuração inválida: `" + field + "` não aceita segmentos vazios, `.` ou `..`.");
+    throw new Error("Invalid config: `" + field + "` cannot contain empty segments, `.`, or `..`.");
   }
   return segments.join("/");
 }

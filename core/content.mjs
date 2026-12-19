@@ -3,7 +3,7 @@ import { listValue, slugify } from "./shared.mjs";
 
 export function parseMarkdown(raw, file) {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
-  if (!match) throw new Error("Frontmatter ausente em " + file);
+  if (!match) throw new Error("Missing frontmatter in " + file);
   const frontmatter = {};
   for (const line of match[1].split(/\r?\n/)) {
     const separator = line.indexOf(":");
@@ -134,7 +134,7 @@ export function safeAssetPath(reference) {
   const assetPath = reference.replace(/^asset:/i, "").replace(/\\/g, "/");
   const normalized = path.posix.normalize(assetPath).replace(/^\.\//, "");
   if (!normalized || normalized === ".." || normalized.startsWith("../") || path.posix.isAbsolute(normalized)) {
-    throw new Error("Caminho de asset inválido: " + reference);
+    throw new Error("Invalid asset path: " + reference);
   }
   return normalized;
 }

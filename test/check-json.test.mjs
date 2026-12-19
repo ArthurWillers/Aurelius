@@ -138,7 +138,7 @@ test("check without --json keeps human-readable output and exit codes", async ()
   try {
     const valid = runCheck(site);
     assert.equal(valid.status, 0);
-    assert.match(valid.stdout, /Documentação válida:/);
+    assert.match(valid.stdout, /Documentation is valid:/);
 
     await writeFile(path.join(site, "content", "home.md"), lines(
       "---",
@@ -156,7 +156,7 @@ test("check without --json keeps human-readable output and exit codes", async ()
     ));
     const invalid = runCheck(site);
     assert.equal(invalid.status, 1);
-    assert.match(invalid.stderr, /Relação inexistente em home: nope/);
+    assert.match(invalid.stderr, /Relação inexistente em home: nope|Unknown related document in home: nope/);
   } finally {
     await rm(site, { recursive: true, force: true });
   }

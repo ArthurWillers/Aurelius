@@ -49,19 +49,19 @@ export function validateHtmlArtifact(raw, diagram) {
   const source = diagram.htmlSource || diagram.sourcePath;
   const canonicalPrelude = /^<!doctype html>\s*<html\b(?=[^>]*\blang\s*=\s*["'][^"']+["'])[^>]*>\s*<head>/i;
   if (!canonicalPrelude.test(html) || !/<\/head>\s*<body\b[^>]*>/i.test(html) || !/<\/body>\s*<\/html>\s*$/i.test(html)) {
-    throw new Error("Artefato HTML precisa usar a estrutura canônica <!doctype html>, <html lang>, <head> e <body>: " + source);
+    throw new Error("HTML artifact must use canonical <!doctype html>, <html lang>, <head>, and <body>: " + source);
   }
   if (!/<title\b[^>]*>[^<]+<\/title>/i.test(html)) {
-    throw new Error("Artefato HTML precisa declarar um título: " + source);
+    throw new Error("HTML artifact must declare a <title>: " + source);
   }
   if (typeof diagram.summary !== "string" || diagram.summary.trim().length < 24) {
-    throw new Error("Artefato HTML precisa de summary com pelo menos 24 caracteres: " + source);
+    throw new Error("HTML artifact requires a summary with at least 24 characters: " + source);
   }
   if (diagram.interactive !== undefined && typeof diagram.interactive !== "boolean") {
-    throw new Error("interactive precisa ser booleano no artefato HTML: " + source);
+    throw new Error("interactive must be a boolean in HTML artifact: " + source);
   }
   if (/<\s*(base|iframe|frame|object|embed|applet|form)\b|\bhttp-equiv\s*=|\b(?:href|src)\s*=\s*["']?\s*(?:javascript:|data:text\/html|https?:)(?!\/\/fonts\.(?:googleapis|gstatic)\.com)/i.test(html)) {
-    throw new Error("Artefato HTML contém navegação, incorporação ou recurso remoto não permitido: " + source);
+    throw new Error("HTML artifact contains disallowed navigation, embed, or remote resource: " + source);
   }
   for (const reference of html.matchAll(/\b(?:href|src)\s*=\s*(["'])([\s\S]*?)\1/gi)) {
     const value = reference[2].trim();
@@ -69,20 +69,20 @@ export function validateHtmlArtifact(raw, diagram) {
       /^data:image\/(?:png|jpe?g|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/i.test(value) ||
       /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\//i.test(value);
     if (!allowed) {
-      throw new Error("Artefato HTML contém href/src não permitido: " + source);
+      throw new Error("HTML artifact contains disallowed href/src: " + source);
     }
   }
   if (!diagram.interactive && (/<\s*script\b|\son[a-z]+\s*=/i.test(html))) {
-    throw new Error("Artefato HTML estático não pode conter scripts ou handlers: " + source + ". Defina interactive: true apenas quando necessário.");
+    throw new Error("Static HTML artifact cannot contain scripts or handlers: " + source + ". Set interactive: true only when needed.");
   }
   if (/prefers-color-scheme\s*:\s*dark|color-scheme\s*:\s*dark/i.test(html)) {
-    throw new Error("Artefato HTML deve usar somente tema claro: " + source);
+    throw new Error("HTML artifact must use light theme only: " + source);
   }
   if (diagram.interactive && /<\s*script\b[^>]*\bsrc\s*=/i.test(html)) {
-    throw new Error("Artefato HTML interativo só pode usar scripts inline: " + source);
+    throw new Error("Interactive HTML artifact may only use inline scripts: " + source);
   }
   for (const inlineSvg of html.matchAll(/<svg\b[\s\S]*?<\/svg\s*>/gi)) {
-    validateAccessibleSvg(inlineSvg[0], { ...diagram, svgSource: source + " (SVG inline)" });
+    validateAccessibleSvg(inlineSvg[0], { ...diagram, svgSource: source + " (inline SVG)" });
   }
   return html;
 }

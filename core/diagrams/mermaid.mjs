@@ -32,16 +32,16 @@ export async function validateMermaidSource(raw, diagram) {
   const location = diagram.source?.path || diagram.sourcePath || diagram.id;
 
   if (!source) {
-    throw new Error("Fonte Mermaid vazia em " + location);
+    throw new Error("Empty Mermaid source in " + location);
   }
   if (source.length > maximumSourceLength) {
-    throw new Error("Fonte Mermaid excede 100 KB em " + location);
+    throw new Error("Mermaid source exceeds 100 KB in " + location);
   }
   if (/%%\s*\{|^\s*---\s*$[\s\S]*?^\s*---\s*$/m.test(source)) {
-    throw new Error("Fonte Mermaid não pode sobrescrever a configuração do renderer: " + location);
+    throw new Error("Mermaid source cannot override renderer configuration: " + location);
   }
   if (/<\s*script\b|javascript\s*:|\bon[a-z]+\s*=|^\s*click\s+/im.test(source)) {
-    throw new Error("Fonte Mermaid contém navegação ou conteúdo executável não permitido: " + location);
+    throw new Error("Mermaid source contains disallowed navigation or executable content: " + location);
   }
 
   try {
@@ -51,12 +51,12 @@ export async function validateMermaidSource(raw, diagram) {
     const preliminary = compileMermaidDesign(source);
     const parsed = await mermaid.parse(preliminary.renderSource, { suppressErrors: true });
     if (!parsed || !parsed.diagramType) {
-      throw new Error("o parser não reconheceu uma definição completa");
+      throw new Error("parser did not recognize a complete diagram definition");
     }
     const compiled = compileMermaidDesign(source, parsed.diagramType);
     return { code: source, renderCode: compiled.renderSource, diagramType: parsed.diagramType, analysis: compiled.analysis };
   } catch (error) {
     const detail = String(error?.message || error).split("\n").slice(0, 4).join(" ");
-    throw new Error("Sintaxe Mermaid inválida em " + location + ": " + detail);
+    throw new Error("Invalid Mermaid syntax in " + location + ": " + detail);
   }
 }

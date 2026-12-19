@@ -92,7 +92,7 @@ export function analyzeTokenCost({
         kind: "repeated-frontmatter",
         id: document.id,
         file,
-        message: "Frontmatter YAML repetido no Markdown exportado (" + fmMetrics.chars + " chars, ~" + fmMetrics.estimatedTokens + " tokens).",
+        message: "YAML frontmatter repeated in exported Markdown (" + fmMetrics.chars + " chars, ~" + fmMetrics.estimatedTokens + " tokens).",
         ...fmMetrics,
       });
     }
@@ -103,7 +103,7 @@ export function analyzeTokenCost({
         kind: "embedded-navigation",
         id: document.id,
         file,
-        message: "Marcação de navegação/menu embutida no corpo (" + embeddedNav.pattern + ", ~" + embeddedNav.estimatedTokens + " tokens).",
+        message: "Navigation markup embedded in body (" + embeddedNav.pattern + ", ~" + embeddedNav.estimatedTokens + " tokens).",
         bytes: embeddedNav.bytes,
         chars: embeddedNav.chars,
         estimatedTokens: embeddedNav.estimatedTokens,
@@ -115,7 +115,7 @@ export function analyzeTokenCost({
         kind: "large-inline-diagram",
         id: document.id,
         file,
-        message: "SVG inline grande no corpo do Markdown (" + svgMetrics.chars + " chars, ~" + svgMetrics.estimatedTokens + " tokens).",
+        message: "Large inline SVG in Markdown body (" + svgMetrics.chars + " chars, ~" + svgMetrics.estimatedTokens + " tokens).",
         ...svgMetrics,
       });
     }
@@ -128,7 +128,7 @@ export function analyzeTokenCost({
         kind: "large-inline-diagram",
         id: diagram.id,
         file: diagram.sourcePath,
-        message: "Fonte de diagrama inline grande em " + diagram.sourcePath + " (" + codeMetrics.chars + " chars, ~" + codeMetrics.estimatedTokens + " tokens).",
+        message: "Large inline diagram source in " + diagram.sourcePath + " (" + codeMetrics.chars + " chars, ~" + codeMetrics.estimatedTokens + " tokens).",
         ...codeMetrics,
       });
     }
@@ -182,14 +182,14 @@ export function analyzeTokenCost({
 
 export function formatTokenReport(report) {
   const lines = [];
-  lines.push("Custo estimado de tokens (" + report.heuristic + "):");
+  lines.push("Estimated token cost (" + report.heuristic + "):");
   for (const item of report.documents) {
     lines.push("  - " + item.file + ": " + item.bytes + " bytes (" + item.chars + " chars, ~" + item.estimatedTokens + " tokens)");
   }
   lines.push("  - " + report.artifacts.llmsTxt.file + ": " + report.artifacts.llmsTxt.bytes + " bytes (" + report.artifacts.llmsTxt.chars + " chars, ~" + report.artifacts.llmsTxt.estimatedTokens + " tokens)");
   lines.push("  - " + report.artifacts.manifestJson.file + ": " + report.artifacts.manifestJson.bytes + " bytes (" + report.artifacts.manifestJson.chars + " chars, ~" + report.artifacts.manifestJson.estimatedTokens + " tokens)");
   lines.push(
-    "Total do site: " +
+    "Site total: " +
       report.totals.siteBytes +
       " bytes (" +
       report.totals.siteChars +
@@ -199,14 +199,14 @@ export function formatTokenReport(report) {
   );
 
   if (report.topConsumers.length) {
-    lines.push("Maiores consumidores:");
+    lines.push("Top consumers:");
     for (const item of report.topConsumers) {
       lines.push("  - " + item.id + " (" + item.file + "): ~" + item.estimatedTokens + " tokens");
     }
   }
 
   if (report.waste.length) {
-    lines.push("Desperdício detectado (" + report.waste.length + "):");
+    lines.push("Detected waste (" + report.waste.length + "):");
     for (const item of report.waste) {
       lines.push("  - [" + item.kind + "] " + item.file + ": " + item.message);
     }

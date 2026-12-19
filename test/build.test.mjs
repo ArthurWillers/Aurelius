@@ -446,7 +446,7 @@ test("visual init scaffolds declarative Mermaid, HTML, and SVG sources without o
   await initializeVisual({ id: "access-flow", site, kind: "sankey" });
   assert.match(await readFile(path.join(site, "diagrams", "artifacts", "access-flow.mmd"), "utf8"), /^sankey-beta/);
 
-  await assert.rejects(initializeVisual({ id: "risk-radar", site, kind: "radar" }), /não tem um scaffold Mermaid equivalente/);
+  await assert.rejects(initializeVisual({ id: "risk-radar", site, kind: "radar" }), /has no equivalent Mermaid scaffold/);
   await assert.rejects(access(path.join(site, "diagrams", "risk-radar.json")));
 
   const types = spawnSync(process.execPath, ["cli.mjs", "visual", "types"], { cwd: projectRoot, encoding: "utf8" });
@@ -467,9 +467,9 @@ test("output safety and raw configuration validation fail before sources can be 
   assert.notEqual(unsafe.status, 0);
   assert.match(await readFile(path.join(site, "content", "home.md"), "utf8"), /id: home/);
 
-  assert.throws(() => normalizedConfig({ ...original, repository: "https://example.test/repo" }), /`repository` precisa ser `null` ou um objeto/);
+  assert.throws(() => normalizedConfig({ ...original, repository: "https://example.test/repo" }), /`repository` must be `null` or an object/);
 
-  assert.throws(() => normalizedConfig({ ...original, navigation: { primary: "home" } }), /`navigation\.primary` precisa ser uma lista/);
+  assert.throws(() => normalizedConfig({ ...original, navigation: { primary: "home" } }), /`navigation\.primary` must be an array/);
 });
 
 test("section extraction, clean preview routes, and generated schemas share the public contract", async (context) => {

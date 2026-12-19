@@ -14,7 +14,7 @@ async function readSiteConfig(siteRoot) {
     return normalizedConfig(JSON.parse(await readFile(configPath, "utf8")));
   } catch (error) {
     if (error?.code === "ENOENT") {
-      throw new Error("Configuração ausente: " + configPath);
+      throw new Error("Missing config: " + configPath);
     }
     throw error;
   }
@@ -48,7 +48,7 @@ async function assertExists(file, label) {
   try {
     await access(file);
   } catch {
-    throw new Error("" + label + " não encontrado: " + file);
+    throw new Error(label + " not found: " + file);
   }
 }
 
@@ -62,20 +62,20 @@ export async function loadVersionedSite(siteArgument) {
   for (const version of config.versioning.versions) {
     const versionSiteRoot = path.resolve(siteRoot, version.site);
     if (!isWithin(siteRoot, versionSiteRoot) || versionSiteRoot === siteRoot) {
-      throw new Error("O site da versão precisa ficar dentro da raiz e em uma pasta própria: " + version.site);
+      throw new Error("Version site must stay inside the root in its own folder: " + version.site);
     }
-    await assertExists(path.join(versionSiteRoot, "site.config.json"), "site.config.json da versão " + version.id);
+    await assertExists(path.join(versionSiteRoot, "site.config.json"), "site.config.json for version " + version.id);
     const canonicalVersionRoot = await realpath(versionSiteRoot);
     if (!isWithin(canonicalRoot, canonicalVersionRoot)) {
-      throw new Error("O site da versão não pode sair da raiz do catálogo por links simbólicos: " + version.site);
+      throw new Error("Version site cannot escape the catalog root through symlinks: " + version.site);
     }
     const siteConfig = await readSiteConfig(versionSiteRoot);
     if (siteConfig.versioning) {
-      throw new Error("Catálogos de versão aninhados não são suportados: " + version.site);
+      throw new Error("Nested version catalogs are not supported: " + version.site);
     }
     const outputDirectory = path.resolve(versionSiteRoot, siteConfig.outputDirectory);
     if (!isWithin(versionSiteRoot, outputDirectory) || outputDirectory === versionSiteRoot) {
-      throw new Error("outputDirectory da versão precisa ser uma pasta dedicada dentro do site: " + version.id);
+      throw new Error("Version outputDirectory must be a dedicated folder inside the site: " + version.id);
     }
     versions.push({ ...version, siteRoot: versionSiteRoot, canonicalSiteRoot: canonicalVersionRoot, siteConfig, outputDirectory });
   }
@@ -83,22 +83,22 @@ export async function loadVersionedSite(siteArgument) {
   for (let index = 0; index < versions.length; index += 1) {
     for (let otherIndex = index + 1; otherIndex < versions.length; otherIndex += 1) {
       if (pathsOverlap(versions[index].canonicalSiteRoot, versions[otherIndex].canonicalSiteRoot)) {
-        throw new Error("Os sites-fonte das versões não podem se sobrepor: " + versions[index].id + " e " + versions[otherIndex].id);
+        throw new Error("Version source sites cannot overlap: " + versions[index].id + " and " + versions[otherIndex].id);
       }
     }
   }
 
   const rootOutputDirectory = path.resolve(siteRoot, config.outputDirectory);
   if (!isWithin(siteRoot, rootOutputDirectory) || rootOutputDirectory === siteRoot) {
-    throw new Error("outputDirectory do catálogo precisa ser uma pasta dedicada dentro da raiz.");
+    throw new Error("Catalog outputDirectory must be a dedicated folder inside the root.");
   }
   const canonicalOutputDirectory = await canonicalDestination(rootOutputDirectory);
   if (!isWithin(canonicalRoot, canonicalOutputDirectory) || canonicalOutputDirectory === canonicalRoot) {
-    throw new Error("outputDirectory do catálogo não pode escapar da raiz do site por links simbólicos.");
+    throw new Error("Catalog outputDirectory cannot escape the site root through symlinks.");
   }
   for (const version of versions) {
     if (pathsOverlap(canonicalOutputDirectory, version.canonicalSiteRoot)) {
-      throw new Error("outputDirectory do catálogo não pode sobrepor os sites-fonte: " + version.id);
+      throw new Error("Catalog outputDirectory cannot overlap source sites: " + version.id);
     }
   }
 
@@ -161,7 +161,7 @@ export async function buildDocumentation({ site: siteArgument, checkOnly = proce
   }
 
   if (checkOnly) {
-    console.log("Catálogo de versões válido: " + site.versions.length + " sites completos.");
+    console.log("Version catalog is valid: " + site.versions.length + " complete sites.");
     return;
   }
 
@@ -172,5 +172,5 @@ export async function buildDocumentation({ site: siteArgument, checkOnly = proce
       : site.rootOutputDirectory;
     await copyDirectoryContents(version.outputDirectory, destination);
   }
-  console.log("Catálogo de versões gerado em " + path.relative(process.cwd(), site.rootOutputDirectory));
+  console.log("Version catalog built in " + path.relative(process.cwd(), site.rootOutputDirectory));
 }

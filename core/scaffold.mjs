@@ -291,13 +291,13 @@ async function ensureSite(siteRoot) {
   try {
     info = await stat(siteRoot);
   } catch {
-    throw new Error("Site Aurelius não encontrado: " + siteRoot);
+    throw new Error("Aurelius site not found: " + siteRoot);
   }
-  if (!info.isDirectory()) throw new Error("O caminho do site não é uma pasta: " + siteRoot);
+  if (!info.isDirectory()) throw new Error("Site path is not a directory: " + siteRoot);
   try {
     await access(path.join(siteRoot, "site.config.json"));
   } catch {
-    throw new Error("site.config.json não encontrado em " + siteRoot + ". Execute `aurelius init` primeiro.");
+    throw new Error("site.config.json not found in " + siteRoot + ". Run `aurelius init` first.");
   }
 }
 
@@ -308,32 +308,32 @@ async function assertAvailable(files) {
     } catch {
       continue;
     }
-    throw new Error("Arquivo já existe; nada foi sobrescrito: " + file);
+    throw new Error("File already exists; nothing was overwritten: " + file);
   }
 }
 
 export async function initializeVisual({ id, site, kind, format } = {}) {
-  if (!site) throw new Error("Informe o site com `--site <pasta>`.");
+  if (!site) throw new Error("Specify a site with `--site <dir>`.");
   if (!id || !slugPattern.test(id)) {
-    throw new Error("ID visual inválido. Use letras minúsculas, números e hífens, por exemplo `release-flow`.");
+    throw new Error("Invalid visual ID. Use lowercase letters, numbers, and hyphens (for example `release-flow`).");
   }
   if (!kind || !supportedDiagramKinds.has(kind)) {
-    throw new Error("Tipo visual inválido: " + (kind || "(ausente)") + ". Execute `aurelius visual types` para ver os tipos.");
+    throw new Error("Invalid visual kind: " + (kind || "(missing)") + ". Run `aurelius visual types` to list supported kinds.");
   }
   if (kind === "canvas") {
-    throw new Error("Canvas usa JSON semântico e o token `{{canvas:id}}`; ele não é criado como HTML/SVG. Escolha outro tipo ou use o exemplo Canvas como base.");
+    throw new Error("Canvas uses semantic JSON and `{{canvas:id}}`; it is not created as HTML/SVG. Pick another kind or start from the Canvas example.");
   }
   if (!format) {
     if (kind === "custom") format = "html";
     else if (mermaidScaffoldKinds.has(kind)) format = "mermaid";
-    else throw new Error("O tipo `" + kind + "` não tem um scaffold Mermaid equivalente. Escolha explicitamente `--format html` ou `--format svg`, ou use JSON nativo quando o tipo permitir.");
+    else throw new Error("Kind `" + kind + "` has no equivalent Mermaid scaffold. Choose `--format html` or `--format svg`, or use native JSON when supported.");
   }
-  if (!supportedFormats.has(format)) throw new Error("Formato inválido: " + format + ". Use `mermaid`, `html` ou `svg`.");
+  if (!supportedFormats.has(format)) throw new Error("Invalid format: " + format + ". Use `mermaid`, `html`, or `svg`.");
   if (format === "mermaid" && !mermaidScaffoldKinds.has(kind)) {
-    throw new Error("O tipo `" + kind + "` não tem um scaffold Mermaid equivalente. Use `--format html` ou `--format svg`.");
+    throw new Error("Kind `" + kind + "` has no equivalent Mermaid scaffold. Use `--format html` or `--format svg`.");
   }
   if (kind === "custom" && format !== "html") {
-    throw new Error("O tipo `custom` exige `--format html`.");
+    throw new Error("Kind `custom` requires `--format html`.");
   }
 
   const siteRoot = path.resolve(process.cwd(), site);
@@ -365,29 +365,29 @@ export async function initializeVisual({ id, site, kind, format } = {}) {
   };
 
   console.log([
-    "Visual criado:",
+    "Visual created:",
     "  " + displayPath(definitionFile),
     "  " + displayPath(artifactFile),
     "",
-    "Inclua-o em uma página Markdown com:",
+    "Embed it in a Markdown page with:",
     "  {{diagram:" + id + "}}",
     "",
     format === "mermaid"
-      ? "Edite a fonte Mermaid; o Aurelius valida, estiliza e renderiza sem SVG/HTML autoral."
-      : "Edite o artefato e mantenha `summary` e `data` sincronizados para leitores e agentes.",
+      ? "Edit the Mermaid source. Aurelius validates, styles, and renders it without authored SVG/HTML."
+      : "Edit the artifact and keep `summary` and `data` in sync for people and agents.",
   ].join("\n"));
 }
 
 export function listVisualTypes() {
   const lines = [
-    "Tipos visuais disponíveis (Mermaid é o padrão somente quando existe um scaffold equivalente):",
+    "Available visual kinds (Mermaid is the default only when an equivalent scaffold exists):",
     "",
     ...diagramDesignKinds.map((kind) => "  " + kind),
-    "  custom       HTML autoral (somente HTML) para uma composição sem gramática nomeada",
-    "  canvas       Canvas semântico navegável; criado manualmente em JSON",
+    "  custom       Authored HTML only, for a composition without a named grammar",
+    "  canvas       Navigable semantic Canvas, authored manually as JSON",
     "",
-    "Scaffolds Mermaid: " + [...mermaidScaffoldKinds].join(", "),
-    "Os demais tipos exigem `--format html` ou `--format svg`, ou uma definição JSON nativa quando suportada.",
+    "Mermaid scaffolds: " + [...mermaidScaffoldKinds].join(", "),
+    "Other kinds require `--format html` or `--format svg`, or a native JSON definition when supported.",
     "",
     "Use: aurelius visual init <id> --site <pasta> --kind <tipo> [--format mermaid|html|svg]",
   ];

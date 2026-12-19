@@ -83,9 +83,9 @@ test("token report on examples/product-docs matches built files exactly", async 
 
     const checkHuman = runCli("check", "--site", exampleSite);
     assert.equal(checkHuman.status, 0, checkHuman.stderr);
-    assert.match(checkHuman.stdout, /Custo estimado de tokens/);
-    assert.match(checkHuman.stdout, /Total do site:/);
-    assert.match(checkHuman.stdout, /Maiores consumidores:/);
+    assert.match(checkHuman.stdout, /Estimated token cost/);
+    assert.match(checkHuman.stdout, /Site total:/);
+    assert.match(checkHuman.stdout, /Top consumers:/);
   } finally {
     await rm(distDir, { recursive: true, force: true });
   }

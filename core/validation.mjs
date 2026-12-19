@@ -55,9 +55,9 @@ function layoutPoint(value, label, diagram, canvas, report) {
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
       line: null,
-      message: label + " precisa declarar x e y numéricos em " + diagram.sourcePath,
-      expected: "Objeto com propriedades numéricas x e y.",
-      suggestion: "Defina x e y numéricos dentro dos limites do canvas.",
+      message: label + " must declare numeric x and y in " + diagram.sourcePath,
+      expected: "Object with numeric x and y properties.",
+      suggestion: "Set numeric x and y values within the canvas bounds.",
     });
     return;
   }
@@ -66,9 +66,9 @@ function layoutPoint(value, label, diagram, canvas, report) {
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
       line: null,
-      message: label + " precisa ficar dentro do canvas em " + diagram.sourcePath,
-      expected: "0 <= x <= " + canvas.width + " e 0 <= y <= " + canvas.height + ".",
-      suggestion: "Ajuste as coordenadas para caber no canvas " + canvas.width + "x" + canvas.height + ".",
+      message: label + " must fit inside the canvas in " + diagram.sourcePath,
+      expected: "0 <= x <= " + canvas.width + " and 0 <= y <= " + canvas.height + ".",
+      suggestion: "Adjust the coordinates to fit within " + canvas.width + "x" + canvas.height + ".",
     });
   }
 }
@@ -79,8 +79,8 @@ function validateERLayout(diagram, report) {
     report({
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
-      message: "layout precisa ser objeto em " + diagram.sourcePath,
-      expected: "Objeto JSON em layout.",
+      message: "layout must be an object in " + diagram.sourcePath,
+      expected: "JSON object for layout.",
     });
     return;
   }
@@ -88,8 +88,8 @@ function validateERLayout(diagram, report) {
     report({
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
-      message: "layout é suportado apenas em diagramas Mermaid er e db-schema: " + diagram.sourcePath,
-      expected: "Diagrama Mermaid com kind 'er' ou 'db-schema'.",
+      message: "layout is only supported for Mermaid er and db-schema diagrams: " + diagram.sourcePath,
+      expected: "Mermaid diagram with kind 'er' or 'db-schema'.",
     });
     return;
   }
@@ -98,8 +98,8 @@ function validateERLayout(diagram, report) {
     report({
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
-      message: "layout.canvas precisa ter width 640–3200 e height 280–2000 em " + diagram.sourcePath,
-      expected: "width entre 640 e 3200, height entre 280 e 2000.",
+      message: "layout.canvas must have width 640–3200 and height 280–2000 in " + diagram.sourcePath,
+      expected: "width between 640 and 3200, height between 280 and 2000.",
     });
     return;
   }
@@ -108,8 +108,8 @@ function validateERLayout(diagram, report) {
       report({
         code: "invalid-diagram-layout",
         file: diagram.sourcePath,
-        message: "layout.entities precisa ser objeto em " + diagram.sourcePath,
-        expected: "Objeto mapeando ID de entidade para posição.",
+        message: "layout.entities must be an object in " + diagram.sourcePath,
+        expected: "Object mapping entity IDs to positions.",
       });
     } else {
       for (const [id, entity] of Object.entries(diagram.layout.entities)) {
@@ -118,8 +118,8 @@ function validateERLayout(diagram, report) {
           report({
             code: "invalid-diagram-layout",
             file: diagram.sourcePath,
-            message: "layout.entities." + id + ".width precisa ficar entre 160–640 em " + diagram.sourcePath,
-            expected: "Número entre 160 e 640.",
+            message: "layout.entities." + id + ".width must be between 160–640 in " + diagram.sourcePath,
+            expected: "Number between 160 and 640.",
           });
         }
       }
@@ -130,8 +130,8 @@ function validateERLayout(diagram, report) {
     report({
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
-      message: "layout.relationships precisa ser lista em " + diagram.sourcePath,
-      expected: "Array em layout.relationships.",
+      message: "layout.relationships must be an array in " + diagram.sourcePath,
+      expected: "Array in layout.relationships.",
     });
     return;
   }
@@ -142,8 +142,8 @@ function validateERLayout(diagram, report) {
       report({
         code: "invalid-diagram-layout",
         file: diagram.sourcePath,
-        message: label + " precisa declarar from e to em " + diagram.sourcePath,
-        expected: "Objeto com strings from e to.",
+        message: label + " must declare from and to in " + diagram.sourcePath,
+        expected: "Object with string from and to properties.",
       });
       continue;
     }
@@ -151,8 +151,8 @@ function validateERLayout(diagram, report) {
       report({
         code: "invalid-diagram-layout",
         file: diagram.sourcePath,
-        message: label + " não corresponde a uma relação Mermaid em " + diagram.sourcePath,
-        expected: "Relação declarada na fonte Mermaid com os mesmos from, to e label.",
+        message: label + " does not match a Mermaid relationship in " + diagram.sourcePath,
+        expected: "Relationship declared in the Mermaid source with the same from, to, and label.",
       });
     }
     for (const visibility of ["showLabel", "showCardinality"]) {
@@ -160,8 +160,8 @@ function validateERLayout(diagram, report) {
         report({
           code: "invalid-diagram-layout",
           file: diagram.sourcePath,
-          message: label + "." + visibility + " precisa ser booleano em " + diagram.sourcePath,
-          expected: "true ou false.",
+          message: label + "." + visibility + " must be a boolean in " + diagram.sourcePath,
+          expected: "true or false.",
         });
       }
     }
@@ -172,8 +172,8 @@ function validateERLayout(diagram, report) {
         report({
           code: "invalid-diagram-layout",
           file: diagram.sourcePath,
-          message: label + "." + portName + " é inválido em " + diagram.sourcePath,
-          expected: "Objeto com side (left/right/top/bottom), field (string), offset (0–1) e fieldOffset (-8–8) válidos.",
+          message: label + "." + portName + " is invalid in " + diagram.sourcePath,
+          expected: "Object with valid side (left/right/top/bottom), field (string), offset (0–1), and fieldOffset (-8–8).",
         });
       }
     }
@@ -182,8 +182,8 @@ function validateERLayout(diagram, report) {
         report({
           code: "invalid-diagram-layout",
           file: diagram.sourcePath,
-          message: label + ".waypoints aceita até 20 pontos em " + diagram.sourcePath,
-          expected: "Lista com no máximo 20 pontos { x, y }.",
+          message: label + ".waypoints accepts up to 20 points in " + diagram.sourcePath,
+          expected: "Array with at most 20 { x, y } points.",
         });
       } else {
         relationship.waypoints.forEach((point, pointIndex) => layoutPoint(point, label + ".waypoints[" + pointIndex + "]", diagram, canvas, report));
@@ -195,8 +195,8 @@ function validateERLayout(diagram, report) {
         report({
           code: "invalid-diagram-layout",
           file: diagram.sourcePath,
-          message: label + ".cardinalityPlacement precisa ser objeto em " + diagram.sourcePath,
-          expected: "Objeto com from e/ou to.",
+          message: label + ".cardinalityPlacement must be an object in " + diagram.sourcePath,
+          expected: "Object with from and/or to.",
         });
       } else {
         for (const endpoint of ["from", "to"]) {
@@ -211,8 +211,8 @@ function validateERLayout(diagram, report) {
         report({
           code: "invalid-diagram-layout",
           file: diagram.sourcePath,
-          message: label + ".bridges precisa ser lista em " + diagram.sourcePath,
-          expected: "Array de pontos com orientation horizontal ou vertical.",
+          message: label + ".bridges must be an array in " + diagram.sourcePath,
+          expected: "Array of points with horizontal or vertical orientation.",
         });
       } else {
         relationship.bridges.forEach((bridge, bridgeIndex) => {
@@ -221,8 +221,8 @@ function validateERLayout(diagram, report) {
             report({
               code: "invalid-diagram-layout",
               file: diagram.sourcePath,
-              message: label + ".bridges[" + bridgeIndex + "].orientation precisa ser horizontal ou vertical em " + diagram.sourcePath,
-              expected: "'horizontal' ou 'vertical'.",
+              message: label + ".bridges[" + bridgeIndex + "].orientation must be horizontal or vertical in " + diagram.sourcePath,
+              expected: "'horizontal' or 'vertical'.",
             });
           }
         });
@@ -237,8 +237,8 @@ function validateStateLayout(diagram, report) {
     report({
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
-      message: "layout é suportado apenas em diagramas Mermaid state, er e db-schema: " + diagram.sourcePath,
-      expected: "Diagrama Mermaid com kind 'state', 'er' ou 'db-schema'.",
+      message: "layout is only supported for Mermaid state, er, and db-schema diagrams: " + diagram.sourcePath,
+      expected: "Mermaid diagram with kind 'state', 'er', or 'db-schema'.",
     });
     return;
   }
@@ -247,8 +247,8 @@ function validateStateLayout(diagram, report) {
     report({
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
-      message: "layout.canvas precisa ter width 640–3200 e height 280–2000 em " + diagram.sourcePath,
-      expected: "width entre 640 e 3200, height entre 280 e 2000.",
+      message: "layout.canvas must have width 640–3200 and height 280–2000 in " + diagram.sourcePath,
+      expected: "width between 640 and 3200, height between 280 and 2000.",
     });
     return;
   }
@@ -264,8 +264,8 @@ function validateStateLayout(diagram, report) {
       report({
         code: "invalid-diagram-layout",
         file: diagram.sourcePath,
-        message: "layout.states precisa ser objeto em " + diagram.sourcePath,
-        expected: "Objeto mapeando ID de estado para posição.",
+        message: "layout.states must be an object in " + diagram.sourcePath,
+        expected: "Object mapping state IDs to positions.",
       });
     } else {
       for (const [id, state] of Object.entries(diagram.layout.states)) {
@@ -273,8 +273,8 @@ function validateStateLayout(diagram, report) {
           report({
             code: "invalid-diagram-layout",
             file: diagram.sourcePath,
-            message: "layout.states." + id + " não corresponde a um estado Mermaid em " + diagram.sourcePath,
-            expected: "ID de estado existente na fonte Mermaid.",
+            message: "layout.states." + id + " does not match a Mermaid state in " + diagram.sourcePath,
+            expected: "State ID present in the Mermaid source.",
           });
         }
         layoutPoint(state, "layout.states." + id, diagram, canvas, report);
@@ -282,16 +282,16 @@ function validateStateLayout(diagram, report) {
           report({
             code: "invalid-diagram-layout",
             file: diagram.sourcePath,
-            message: "layout.states." + id + ".width precisa ficar entre 120–480 em " + diagram.sourcePath,
-            expected: "Número entre 120 e 480.",
+            message: "layout.states." + id + ".width must be between 120–480 in " + diagram.sourcePath,
+            expected: "Number between 120 and 480.",
           });
         }
         if (state && state.height !== undefined && (!Number.isFinite(state.height) || state.height < 48 || state.height > 160)) {
           report({
             code: "invalid-diagram-layout",
             file: diagram.sourcePath,
-            message: "layout.states." + id + ".height precisa ficar entre 48–160 em " + diagram.sourcePath,
-            expected: "Número entre 48 e 160.",
+            message: "layout.states." + id + ".height must be between 48–160 in " + diagram.sourcePath,
+            expected: "Number between 48 and 160.",
           });
         }
       }
@@ -302,8 +302,8 @@ function validateStateLayout(diagram, report) {
     report({
       code: "invalid-diagram-layout",
       file: diagram.sourcePath,
-      message: "layout.transitions precisa ser lista em " + diagram.sourcePath,
-      expected: "Array em layout.transitions.",
+      message: "layout.transitions must be an array in " + diagram.sourcePath,
+      expected: "Array in layout.transitions.",
     });
     return;
   }
@@ -313,8 +313,8 @@ function validateStateLayout(diagram, report) {
       report({
         code: "invalid-diagram-layout",
         file: diagram.sourcePath,
-        message: label + " precisa declarar from e to em " + diagram.sourcePath,
-        expected: "Objeto com strings from e to.",
+        message: label + " must declare from and to in " + diagram.sourcePath,
+        expected: "Object with string from and to properties.",
       });
       continue;
     }
@@ -322,8 +322,8 @@ function validateStateLayout(diagram, report) {
       report({
         code: "invalid-diagram-layout",
         file: diagram.sourcePath,
-        message: label + " não corresponde a uma transição Mermaid em " + diagram.sourcePath,
-        expected: "Transição declarada na fonte Mermaid com os mesmos from, to e label.",
+        message: label + " does not match a Mermaid transition in " + diagram.sourcePath,
+        expected: "Transition declared in the Mermaid source with the same from, to, and label.",
       });
     }
     for (const side of ["fromSide", "toSide"]) {
@@ -331,8 +331,8 @@ function validateStateLayout(diagram, report) {
         report({
           code: "invalid-diagram-layout",
           file: diagram.sourcePath,
-          message: label + "." + side + " é inválido em " + diagram.sourcePath,
-          expected: "'left', 'right', 'top' ou 'bottom'.",
+          message: label + "." + side + " is invalid in " + diagram.sourcePath,
+          expected: "'left', 'right', 'top', or 'bottom'.",
         });
       }
     }
@@ -341,8 +341,8 @@ function validateStateLayout(diagram, report) {
         report({
           code: "invalid-diagram-layout",
           file: diagram.sourcePath,
-          message: label + ".waypoints aceita até 20 pontos em " + diagram.sourcePath,
-          expected: "Lista com no máximo 20 pontos { x, y }.",
+          message: label + ".waypoints accepts up to 20 points in " + diagram.sourcePath,
+          expected: "Array with at most 20 { x, y } points.",
         });
       } else {
         transition.waypoints.forEach((point, pointIndex) => layoutPoint(point, label + ".waypoints[" + pointIndex + "]", diagram, canvas, report));
@@ -360,9 +360,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
     report({
       code: "empty-content",
       file: "content",
-      message: "Nenhum documento Markdown encontrado.",
-      expected: "Pelo menos um arquivo .md em content/ com id 'home'.",
-      suggestion: "Crie content/home.md com frontmatter válido.",
+      message: "No Markdown documents found.",
+      expected: "At least one .md file in content/ with id 'home'.",
+      suggestion: "Create content/home.md with valid frontmatter.",
     });
     return issues;
   }
@@ -373,9 +373,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         code: "invalid-document-id",
         file: document.sourcePath,
         line: frontmatterFieldLine(document.raw, "id", document.id),
-        message: "ID de documento inválido em " + document.sourcePath + ": use letras minúsculas, números e hífens.",
-        expected: "Identificador em kebab-case (/^[a-z0-9]+(?:-[a-z0-9]+)*$/).",
-        suggestion: "Substitua o id por '" + slugify(document.id) + "'.",
+        message: "Invalid document ID in " + document.sourcePath + ": use lowercase letters, numbers, and hyphens.",
+        expected: "Kebab-case identifier (/^[a-z0-9]+(?:-[a-z0-9]+)*$/).",
+        suggestion: "Replace the id with '" + slugify(document.id) + "'.",
       });
     }
     if (documentIds.has(document.id)) {
@@ -383,9 +383,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         code: "duplicate-document-id",
         file: document.sourcePath,
         line: frontmatterFieldLine(document.raw, "id", document.id),
-        message: "ID de documento duplicado: " + document.id,
-        expected: "ID único entre todos os documentos em content/.",
-        suggestion: "Defina um id exclusivo em " + document.sourcePath + ".",
+        message: "Duplicate document ID: " + document.id,
+        expected: "Unique ID across all documents in content/.",
+        suggestion: "Set a unique id in " + document.sourcePath + ".",
       });
     }
     documentIds.add(document.id);
@@ -396,9 +396,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "missing-source-ref",
           file: document.sourcePath,
           line: frontmatterFieldLine(document.raw, "source_refs", reference),
-          message: "Referência de origem ausente em " + document.id + ": " + reference,
-          expected: "Arquivo existente relativo à raiz do site ou URL HTTP(S).",
-          suggestion: "Corrija o caminho ou adicione o arquivo " + reference + ".",
+          message: "Missing source reference in " + document.id + ": " + reference,
+          expected: "Existing file relative to the site root or an HTTP(S) URL.",
+          suggestion: "Fix the path or add the file " + reference + ".",
         });
       }
     }
@@ -411,8 +411,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "invalid-asset-path",
           file: document.sourcePath,
           line: lineOf(document.raw, "asset:" + match[1]),
-          message: "Caminho de asset inválido: asset:" + match[1],
-          expected: "Caminho relativo seguro dentro de assets/.",
+          message: "Invalid asset path: asset:" + match[1],
+          expected: "Safe relative path inside assets/.",
         });
         continue;
       }
@@ -421,9 +421,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "missing-asset",
           file: document.sourcePath,
           line: lineOf(document.raw, "asset:" + match[1]),
-          message: "Asset ausente em " + document.id + ": " + assetPath,
-          expected: "Arquivo existente em assets/" + assetPath + ".",
-          suggestion: "Adicione o arquivo assets/" + assetPath + " ou atualize a referência.",
+          message: "Missing asset in " + document.id + ": " + assetPath,
+          expected: "Existing file at assets/" + assetPath + ".",
+          suggestion: "Add assets/" + assetPath + " or update the reference.",
         });
       }
     }
@@ -433,9 +433,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
     report({
       code: "missing-home",
       file: "content",
-      message: 'Documento inicial ausente: crie um documento com id "home".',
-      expected: "Um documento Markdown com id: home.",
-      suggestion: "Crie content/home.md com id: home no frontmatter.",
+      message: 'Missing home document: create a document with id "home".',
+      expected: "A Markdown document with id: home.",
+      suggestion: "Create content/home.md with id: home in frontmatter.",
     });
   }
 
@@ -443,8 +443,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
     report({
       code: "invalid-navigation",
       file: "site.config.json",
-      message: "navigation precisa definir primary e sections em site.config.json.",
-      expected: "Objeto navigation com arrays primary e sections.",
+      message: "navigation must define primary and sections in site.config.json.",
+      expected: "navigation object with primary and sections arrays.",
     });
   }
   if (config.repository != null) {
@@ -452,8 +452,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "invalid-repository",
         file: "site.config.json",
-        message: "repository precisa definir uma URL quando declarada.",
-        expected: "Objeto repository com propriedade url (string HTTP/HTTPS).",
+        message: "repository must define a URL when declared.",
+        expected: "repository object with an HTTP/HTTPS url string.",
       });
     } else {
       try {
@@ -463,8 +463,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         report({
           code: "invalid-repository",
           file: "site.config.json",
-          message: "repository.url precisa ser uma URL HTTP(S) válida.",
-          expected: "URL iniciando com https:// ou http://.",
+          message: "repository.url must be a valid HTTP(S) URL.",
+          expected: "URL starting with https:// or http://.",
         });
       }
     }
@@ -474,8 +474,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "invalid-navigation",
         file: "site.config.json",
-        message: location + " precisa definir items como lista.",
-        expected: "Array de IDs de documentos ou pastas com label e items.",
+        message: location + " must define items as an array.",
+        expected: "Array of document IDs or groups with label and items.",
       });
       return;
     }
@@ -485,20 +485,20 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         report({
           code: "invalid-navigation",
           file: "site.config.json",
-          message: location + " aceita IDs de documentos ou pastas com label e items.",
-          expected: "String (ID de documento) ou objeto { label, items }.",
+          message: location + " accepts document IDs or groups with label and items.",
+          expected: "String (document ID) or { label, items } object.",
         });
         continue;
       }
-      validateNavigationItems(item.items, "Pasta de navegação " + item.label);
+      validateNavigationItems(item.items, "Navigation group " + item.label);
     }
   };
   if (config.navigation && Array.isArray(config.navigation.primary) && !config.navigation.primary.every((id) => typeof id === "string")) {
     report({
       code: "invalid-navigation",
       file: "site.config.json",
-      message: "navigation.primary aceita apenas IDs de documentos.",
-      expected: "Array de strings com IDs de documentos existentes.",
+      message: "navigation.primary only accepts document IDs.",
+      expected: "Array of strings with existing document IDs.",
     });
   }
   if (config.navigation && Array.isArray(config.navigation.sections)) {
@@ -507,11 +507,11 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         report({
           code: "invalid-navigation",
           file: "site.config.json",
-          message: "Cada seção de navigation precisa de label.",
-          expected: "Objeto de seção com propriedade label não vazia.",
+          message: "Each navigation section must have a label.",
+          expected: "Section object with a non-empty label property.",
         });
       }
-      validateNavigationItems(section.items, "Seção de navegação " + (section.label || "(sem rótulo)"));
+      validateNavigationItems(section.items, "Navigation section " + (section.label || "(unlabeled)"));
     }
   }
   if (config.navigation && Array.isArray(config.navigation.primary) && Array.isArray(config.navigation.sections)) {
@@ -524,9 +524,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         report({
           code: "broken-navigation",
           file: "site.config.json",
-          message: "Item de navegação inexistente: " + navigationId,
-          expected: "ID de documento existente em content/.",
-          suggestion: "Remova '" + navigationId + "' de navigation ou crie um documento com id: " + navigationId + ".",
+          message: "Unknown navigation item: " + navigationId,
+          expected: "Document ID present in content/.",
+          suggestion: "Remove '" + navigationId + "' from navigation or create a document with id: " + navigationId + ".",
         });
       }
     }
@@ -539,9 +539,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "broken-related",
           file: document.sourcePath,
           line: frontmatterFieldLine(document.raw, "related", related),
-          message: "Relação inexistente em " + document.id + ": " + related,
-          expected: "ID de documento existente em content/.",
-          suggestion: "Remova '" + related + "' de related ou crie um documento com id: " + related + ".",
+          message: "Unknown related document in " + document.id + ": " + related,
+          expected: "Document ID present in content/.",
+          suggestion: "Remove '" + related + "' from related or create a document with id: " + related + ".",
         });
       }
     }
@@ -551,9 +551,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "broken-link",
           file: document.sourcePath,
           line: lineOf(document.raw, "doc:" + match[1]),
-          message: "Link Aurelius inexistente em " + document.id + ": " + match[1],
-          expected: "ID de documento existente em content/.",
-          suggestion: "Atualize o link doc:" + match[1] + " para um ID de documento válido.",
+          message: "Unknown Aurelius link in " + document.id + ": " + match[1],
+          expected: "Document ID present in content/.",
+          suggestion: "Update doc:" + match[1] + " to a valid document ID.",
         });
       }
     }
@@ -565,10 +565,10 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "broken-anchor",
           file: document.sourcePath,
           line: lineOf(document.raw, "doc:" + match[1] + "#" + match[2]),
-          message: "Âncora inexistente em " + document.id + ": " + match[1] + "#" + match[2],
+          message: "Unknown anchor in " + document.id + ": " + match[1] + "#" + match[2],
           expected: target.sections.length
-            ? "Uma das seções de " + match[1] + ": " + target.sections.map((section) => section.id).join(", ") + "."
-            : "Um heading existente no documento " + match[1] + ".",
+            ? "One of the sections in " + match[1] + ": " + target.sections.map((section) => section.id).join(", ") + "."
+            : "An existing heading in document " + match[1] + ".",
         });
       }
     }
@@ -580,8 +580,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "Diagrama sem ID em " + dFile,
-        expected: "Propriedade id em kebab-case.",
+        message: "Missing diagram ID in " + dFile,
+        expected: "Kebab-case id property.",
       });
       continue;
     }
@@ -589,25 +589,25 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "ID de diagrama inválido em " + dFile + ": use letras minúsculas, números e hífens.",
-        expected: "Identificador em kebab-case.",
-        suggestion: "Substitua o id por '" + slugify(diagram.id) + "'.",
+        message: "Invalid diagram ID in " + dFile + ": use lowercase letters, numbers, and hyphens.",
+        expected: "Kebab-case identifier.",
+        suggestion: "Replace the id with '" + slugify(diagram.id) + "'.",
       });
     }
     if (!diagram.kind) {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "Tipo ausente em " + dFile,
-        expected: "Propriedade kind com um tipo suportado.",
+        message: "Missing kind in " + dFile,
+        expected: "kind property set to a supported visual kind.",
       });
     }
     if (!diagram.title || !diagram.description) {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "Título ou descrição ausente no diagrama " + dFile,
-        expected: "Propriedades title e description não vazias.",
+        message: "Missing title or description in diagram " + dFile,
+        expected: "Non-empty title and description properties.",
       });
     }
     for (const field of ["nodes", "edges", "groups", "zones", "sourceRefs"]) {
@@ -615,8 +615,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         report({
           code: "invalid-diagram",
           file: dFile,
-          message: field + " precisa ser uma lista em " + dFile,
-          expected: "Array em " + field + ".",
+          message: field + " must be an array in " + dFile,
+          expected: "Array for " + field + ".",
         });
       }
     }
@@ -624,16 +624,16 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "summary precisa ser texto em " + dFile,
-        expected: "String em summary.",
+        message: "summary must be a string in " + dFile,
+        expected: "String for summary.",
       });
     }
     if (diagram.interactive !== undefined && typeof diagram.interactive !== "boolean") {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "interactive precisa ser booleano em " + dFile,
-        expected: "true ou false.",
+        message: "interactive must be a boolean in " + dFile,
+        expected: "true or false.",
       });
     }
     if (diagram.presentation !== undefined) {
@@ -641,32 +641,32 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         report({
           code: "invalid-diagram",
           file: dFile,
-          message: "presentation precisa ser objeto em " + dFile,
-          expected: "Objeto com width e height numéricos.",
+          message: "presentation must be an object in " + dFile,
+          expected: "Object with numeric width and height.",
         });
       } else {
         if (!Number.isFinite(diagram.presentation.width) || diagram.presentation.width < 640 || diagram.presentation.width > 2200 || !Number.isFinite(diagram.presentation.height) || diagram.presentation.height < 280 || diagram.presentation.height > 1600) {
           report({
             code: "invalid-diagram",
             file: dFile,
-            message: "presentation.width precisa ficar entre 640–2200 e presentation.height entre 280–1600 em " + dFile,
-            expected: "width 640–2200 e height 280–1600.",
+            message: "presentation.width must be 640–2200 and presentation.height must be 280–1600 in " + dFile,
+            expected: "width 640–2200 and height 280–1600.",
           });
         }
         if (diagram.presentation.initialZoom !== undefined && (!Number.isFinite(diagram.presentation.initialZoom) || diagram.presentation.initialZoom < 0.5 || diagram.presentation.initialZoom > 4)) {
           report({
             code: "invalid-diagram",
             file: dFile,
-            message: "presentation.initialZoom precisa ficar entre 0.5–4 em " + dFile,
-            expected: "Número entre 0.5 e 4.",
+            message: "presentation.initialZoom must be between 0.5–4 in " + dFile,
+            expected: "Number between 0.5 and 4.",
           });
         }
         if (diagram.presentation.initialPosition !== undefined && !["center", "start"].includes(diagram.presentation.initialPosition)) {
           report({
             code: "invalid-diagram",
             file: dFile,
-            message: "presentation.initialPosition precisa ser center ou start em " + dFile,
-            expected: "'center' ou 'start'.",
+            message: "presentation.initialPosition must be center or start in " + dFile,
+            expected: "'center' or 'start'.",
           });
         }
       }
@@ -675,16 +675,16 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "unsupported-diagram-kind",
         file: dFile,
-        message: "Tipo de diagrama não suportado em " + dFile + ": " + diagram.kind,
-        expected: "Um dos tipos: " + [...supportedDiagramKinds].sort().join(", ") + ".",
+        message: "Unsupported diagram kind in " + dFile + ": " + diagram.kind,
+        expected: "One of: " + [...supportedDiagramKinds].sort().join(", ") + ".",
       });
     }
     if (diagramIds.has(diagram.id)) {
       report({
         code: "duplicate-diagram-id",
         file: dFile,
-        message: "ID de diagrama duplicado: " + diagram.id,
-        expected: "ID único entre todos os diagramas.",
+        message: "Duplicate diagram ID: " + diagram.id,
+        expected: "Unique ID across all diagrams.",
       });
     }
     diagramIds.add(diagram.id);
@@ -694,56 +694,56 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "O tipo " + diagram.kind + " requer source declarativo, htmlSource ou svgSource em " + dFile,
-        expected: "Campo source (Mermaid), htmlSource ou svgSource.",
+        message: "Kind " + diagram.kind + " requires declarative source, htmlSource, or svgSource in " + dFile,
+        expected: "source (Mermaid), htmlSource, or svgSource field.",
       });
     }
     if (diagram.kind === "canvas" && (authored || declarative)) {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "O tipo canvas aceita apenas fonte JSON semântica em " + dFile,
-        expected: "Definição de nodes/edges/groups em JSON sem source/htmlSource/svgSource.",
+        message: "Kind canvas only accepts semantic JSON source in " + dFile,
+        expected: "nodes/edges/groups in JSON without source/htmlSource/svgSource.",
       });
     }
     if (diagram.kind === "custom" && !diagram._html) {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "O tipo custom requer htmlSource em " + dFile,
-        expected: "Propriedade htmlSource apontando para um arquivo .html.",
+        message: "Kind custom requires htmlSource in " + dFile,
+        expected: "htmlSource property pointing to an .html file.",
       });
     }
     if (diagram._html && !diagram.presentation) {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "Artefato HTML precisa de presentation.width (640–2200) e presentation.height (280–1600) em " + dFile,
-        expected: "Objeto presentation com width e height.",
+        message: "HTML artifact requires presentation.width (640–2200) and presentation.height (280–1600) in " + dFile,
+        expected: "presentation object with width and height.",
       });
     }
     if (declarative && (!diagram.summary || diagram.summary.trim().length < 24)) {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "Fonte declarativa precisa de summary com pelo menos 24 caracteres em " + dFile,
-        expected: "String summary com no mínimo 24 caracteres.",
+        message: "Declarative source requires a summary with at least 24 characters in " + dFile,
+        expected: "summary string with at least 24 characters.",
       });
     }
     if (declarative && diagram.interactive) {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "Fonte Mermaid não aceita interactive: true; interações executáveis são bloqueadas em " + dFile,
-        expected: "interactive omitido ou false.",
+        message: "Mermaid source does not allow interactive: true; executable interactions are blocked in " + dFile,
+        expected: "interactive omitted or false.",
       });
     }
     if (diagram.data !== undefined && diagram.data !== null && typeof diagram.data !== "object") {
       report({
         code: "invalid-diagram",
         file: dFile,
-        message: "data precisa ser objeto, lista ou null em " + dFile,
-        expected: "Objeto JSON, array ou null.",
+        message: "data must be an object, array, or null in " + dFile,
+        expected: "JSON object, array, or null.",
       });
     }
     if (diagram.kind === "state") validateStateLayout(diagram, report);
@@ -754,8 +754,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         report({
           code: "missing-source-ref",
           file: dFile,
-          message: "Referência de origem ausente no diagrama " + diagram.id + ": " + reference,
-          expected: "Arquivo existente relativo à raiz do site ou URL HTTP(S).",
+          message: "Missing source reference in diagram " + diagram.id + ": " + reference,
+          expected: "Existing file relative to the site root or an HTTP(S) URL.",
         });
       }
     }
@@ -768,52 +768,52 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
     const nodeIds = new Set();
     const edgeIds = new Set();
     if (diagram.kind === "architecture" && nodes.length > 9) {
-      report({ code: "invalid-diagram", file: dFile, message: "Arquitetura " + diagram.id + " excede 9 nós: divida visão geral e detalhe.", expected: "No máximo 9 nós em diagramas architecture." });
+      report({ code: "invalid-diagram", file: dFile, message: "Architecture " + diagram.id + " exceeds 9 nodes: split overview and detail.", expected: "At most 9 nodes in architecture diagrams." });
     }
     if (diagram.kind === "architecture" && edges.length > 12) {
-      report({ code: "invalid-diagram", file: dFile, message: "Arquitetura " + diagram.id + " excede 12 conexões: divida o diagrama.", expected: "No máximo 12 conexões em diagramas architecture." });
+      report({ code: "invalid-diagram", file: dFile, message: "Architecture " + diagram.id + " exceeds 12 edges: split the diagram.", expected: "At most 12 edges in architecture diagrams." });
     }
     if (diagram.kind === "architecture" && zones.length > 3) {
-      report({ code: "invalid-diagram", file: dFile, message: "Arquitetura " + diagram.id + " excede 3 zonas: considere um swimlane.", expected: "No máximo 3 zonas em diagramas architecture." });
+      report({ code: "invalid-diagram", file: dFile, message: "Architecture " + diagram.id + " exceeds 3 zones: consider a swimlane.", expected: "At most 3 zones in architecture diagrams." });
     }
     for (const node of nodes) {
       if (!node.id || nodeIds.has(node.id)) {
-        report({ code: "invalid-diagram", file: dFile, message: "Nó ausente ou duplicado em " + diagram.id, expected: "ID único por nó." });
+        report({ code: "invalid-diagram", file: dFile, message: "Missing or duplicate node ID in " + diagram.id, expected: "Unique ID per node." });
       }
       nodeIds.add(node.id);
       if (!node.label && !node.title && !node.text) {
-        report({ code: "invalid-diagram", file: dFile, message: "Nó sem rótulo em " + diagram.id + ": " + node.id, expected: "Propriedade label, title ou text." });
+        report({ code: "invalid-diagram", file: dFile, message: "Node missing label in " + diagram.id + ": " + node.id, expected: "label, title, or text property." });
       }
       if (diagram.kind === "architecture" && !node.tag) {
-        report({ code: "invalid-diagram", file: dFile, message: "Nó sem tag em " + diagram.id + ": " + node.id, expected: "Propriedade tag." });
+        report({ code: "invalid-diagram", file: dFile, message: "Node missing tag in " + diagram.id + ": " + node.id, expected: "tag property." });
       }
     }
     for (const edge of edges) {
       if (diagram.kind === "architecture" && (!edge.id || edgeIds.has(edge.id))) {
-        report({ code: "invalid-diagram", file: dFile, message: "Aresta sem ID ou duplicada em " + diagram.id, expected: "ID único por aresta." });
+        report({ code: "invalid-diagram", file: dFile, message: "Missing or duplicate edge ID in " + diagram.id, expected: "Unique ID per edge." });
       }
       if (diagram.kind === "architecture") edgeIds.add(edge.id);
       if (!nodeIds.has(edge.from) || !nodeIds.has(edge.to)) {
-        report({ code: "invalid-diagram", file: dFile, message: "Aresta sem origem ou destino em " + diagram.id + ": " + edge.id, expected: "from e to apontando para nós declarados." });
+        report({ code: "invalid-diagram", file: dFile, message: "Edge missing source or target in " + diagram.id + ": " + edge.id, expected: "from and to pointing to declared nodes." });
       }
       if (edge.path !== undefined) {
         try { pathBounds(edge.path); } catch (error) {
-          report({ code: "invalid-diagram", file: dFile, message: "Path inválido em " + edge.id + ": " + error.message, expected: "Path SVG válido." });
+          report({ code: "invalid-diagram", file: dFile, message: "Invalid path in " + edge.id + ": " + error.message, expected: "Valid SVG path." });
         }
       }
       for (const side of ["fromSide", "toSide"]) {
         if (edge[side] !== undefined && !["left", "right", "top", "bottom"].includes(edge[side])) {
-          report({ code: "invalid-diagram", file: dFile, message: "Lado inválido em " + edge.id + ": " + side, expected: "'left', 'right', 'top' ou 'bottom'." });
+          report({ code: "invalid-diagram", file: dFile, message: "Invalid side in " + edge.id + ": " + side, expected: "'left', 'right', 'top', or 'bottom'." });
         }
       }
     }
     for (const node of nodes) {
       for (const property of ["x", "y", "width", "height"]) {
         if (!Number.isFinite(node[property]) || (["width", "height"].includes(property) && node[property] <= 0)) {
-          report({ code: "invalid-diagram", file: dFile, message: "Geometria inválida no nó " + node.id + ": " + property, expected: "Número finito positivo para width/height." });
+          report({ code: "invalid-diagram", file: dFile, message: "Invalid geometry on node " + node.id + ": " + property, expected: "Finite positive number for width/height." });
         }
         if (diagram.kind === "architecture" && Number.isFinite(node[property]) && node[property] % 4 !== 0) {
-          report({ code: "invalid-diagram", file: dFile, message: "Geometria fora da grade de 4px no nó " + node.id + ": " + property, expected: "Múltiplo de 4." });
+          report({ code: "invalid-diagram", file: dFile, message: "Geometry off the 4px grid on node " + node.id + ": " + property, expected: "Multiple of 4." });
         }
       }
     }
@@ -822,25 +822,25 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         const left = nodes[index]; const right = nodes[otherIndex];
         const overlaps = left.x < right.x + right.width && left.x + left.width > right.x && left.y < right.y + right.height && left.y + left.height > right.y;
         if (overlaps) {
-          report({ code: "invalid-diagram", file: dFile, message: "Nós sobrepostos em " + diagram.id + ": " + left.id + " e " + right.id, expected: "Nós sem sobreposição." });
+          report({ code: "invalid-diagram", file: dFile, message: "Overlapping nodes in " + diagram.id + ": " + left.id + " and " + right.id, expected: "Non-overlapping nodes." });
         }
       }
     }
     for (const group of groups) {
       for (const property of ["x", "y", "width", "height"]) {
         if (!Number.isFinite(group[property]) || (["width", "height"].includes(property) && group[property] <= 0)) {
-          report({ code: "invalid-diagram", file: dFile, message: "Geometria inválida no grupo de " + diagram.id + ": " + property, expected: "Número finito positivo para width/height." });
+          report({ code: "invalid-diagram", file: dFile, message: "Invalid group geometry in " + diagram.id + ": " + property, expected: "Finite positive number for width/height." });
         }
       }
     }
     for (const zone of diagram.kind === "architecture" ? zones : []) {
       for (const property of ["x", "y", "width", "height"]) {
         if (!Number.isFinite(zone[property]) || zone[property] % 4 !== 0 || (["width", "height"].includes(property) && zone[property] <= 0)) {
-          report({ code: "invalid-diagram", file: dFile, message: "Zona fora da grade de 4px em " + diagram.id + ": " + property, expected: "Múltiplo de 4 positivo para width/height." });
+          report({ code: "invalid-diagram", file: dFile, message: "Zone off the 4px grid in " + diagram.id + ": " + property, expected: "Positive multiple of 4 for width/height." });
         }
       }
       if (!zone.label) {
-        report({ code: "invalid-diagram", file: dFile, message: "Zona sem rótulo em " + diagram.id, expected: "Propriedade label." });
+        report({ code: "invalid-diagram", file: dFile, message: "Zone missing label in " + diagram.id, expected: "label property." });
       }
     }
   }
@@ -851,9 +851,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         code: "missing-diagram-ref",
         file: document.sourcePath,
         line: frontmatterFieldLine(document.raw, "diagram", document.diagram),
-        message: "Diagrama inexistente em " + document.id + ": " + document.diagram,
-        expected: "ID de diagrama existente em diagrams/.",
-        suggestion: "Crie diagrams/" + document.diagram + ".json ou atualize o campo diagram.",
+        message: "Unknown diagram in " + document.id + ": " + document.diagram,
+        expected: "Diagram ID present in diagrams/.",
+        suggestion: "Create diagrams/" + document.diagram + ".json or update the diagram field.",
       });
     }
     for (const token of markdownWithoutFencedCode(document.body).matchAll(/^\s*\{\{(diagram|canvas):([^}]+)\}\}\s*$/gm)) {
@@ -864,9 +864,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "missing-diagram-token",
           file: document.sourcePath,
           line: lineOf(document.raw, "{{" + token[1] + ":" + tokenId + "}}"),
-          message: "Token aponta para diagrama ausente em " + document.id + ": " + tokenId,
-          expected: "ID de diagrama existente em diagrams/.",
-          suggestion: "Crie diagrams/" + tokenId + ".json ou corrija o token.",
+          message: "Token points to a missing diagram in " + document.id + ": " + tokenId,
+          expected: "Diagram ID present in diagrams/.",
+          suggestion: "Create diagrams/" + tokenId + ".json or fix the token.",
         });
         continue;
       }
@@ -877,9 +877,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
           code: "incompatible-diagram-token",
           file: document.sourcePath,
           line: lineOf(document.raw, "{{" + token[1] + ":" + tokenId + "}}"),
-          message: "Token {{" + token[1] + ":...}} incompatível com " + diagram.id + " (" + diagram.kind + ").",
+          message: "Token {{" + token[1] + ":...}} is incompatible with " + diagram.id + " (" + diagram.kind + ").",
           expected: "Token {{" + expectedToken + ":" + diagram.id + "}}.",
-          suggestion: "Troque por {{" + expectedToken + ":" + diagram.id + "}}.",
+          suggestion: "Change it to {{" + expectedToken + ":" + diagram.id + "}}.",
         });
       }
     }
@@ -889,9 +889,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       report({
         code: "orphan-diagram",
         file: diagram.sourcePath,
-        message: "Diagrama sem página de origem: " + diagram.id,
-        expected: "Pelo menos um documento referenciando " + diagram.id + " via frontmatter diagram ou token {{diagram:" + diagram.id + "}}.",
-        suggestion: "Referencie {{diagram:" + diagram.id + "}} em um documento em content/.",
+        message: "Diagram has no source page: " + diagram.id,
+        expected: "At least one document referencing " + diagram.id + " via diagram frontmatter or {{diagram:" + diagram.id + "}}.",
+        suggestion: "Reference {{diagram:" + diagram.id + "}} in a document under content/.",
       });
     }
   }
