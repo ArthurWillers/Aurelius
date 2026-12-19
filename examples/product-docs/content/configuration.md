@@ -86,7 +86,7 @@ Aurelius copies it into `docs/assets/` and writes `brand.logoSource`. You can la
 { "language": "pt-BR" }
 ```
 
-English (`en`) is the default for a new site. Use `{ "language": "pt-BR" }` for the Portuguese interface. Editorial strings that you explicitly configure — such as `navigation.sections[].label`, `brand.title`, and footer text — remain yours to write in the desired language.
+English (`en`) is the default for a new site. Use `{ "language": "pt-BR" }` for the Portuguese interface. Editorial strings that you explicitly configure (such as `navigation.sections[].label`, `brand.title`, and footer text) remain yours to write in the desired language.
 
 ## Keep global and local navigation separate
 
