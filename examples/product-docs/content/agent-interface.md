@@ -18,7 +18,7 @@ After `build`, an agent reads `dist/llms.txt` to discover the subject, then `dis
 
 `dist/api/index.json` lists documents. Every `dist/api/documents/{id}.json` record includes metadata, sections, relationships, and `sourceRefs`. Use `dist/api/graph.json` to traverse related pages and `dist/api/search.json` to retrieve by topic.
 
-For linear context, `dist/llms-full.txt` concatenates the Markdown sources. Human-readable Markdown copies live in `dist/markdown/{id}.md`.
+For linear context, `dist/llms-full.txt` concatenates the exported Markdown bodies. Human-readable Markdown copies live in `dist/markdown/{id}.md` without repeating YAML frontmatter (read metadata from `dist/api/documents/{id}.json`).
 
 Visual records live at `dist/api/diagrams/{id}.json`. Authored HTML is not duplicated into that JSON; agents receive the visual `kind`, a standalone `summary`, structured `data`, provenance, dimensions, and `renderMode`. Markdown projections expand real diagram directives into readable descriptions while preserving directive examples inside fenced code blocks.
 

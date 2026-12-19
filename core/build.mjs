@@ -1917,7 +1917,17 @@ function replaceTokensOutsideCode(markdown, replace) {
 
 function markdownForCopy(document, context) {
   const copy = messages(context.config);
-  return replaceTokensOutsideCode(document.raw, (line) => {
+  const body = String(document.body || "").trim();
+  const hasH1 = /^#\s+/.test(body);
+  const header = [];
+  if (!hasH1 && document.title) header.push("# " + document.title);
+  if (!hasH1 && document.description && !body.includes(document.description)) {
+    header.push("", "> " + document.description);
+  }
+  const source = header.length
+    ? header.join("\n") + (body ? "\n\n" + body : "")
+    : body;
+  return replaceTokensOutsideCode(source, (line) => {
     if (line.trim() === "{{renderer-gallery}}") return rendererGalleryMarkdown();
     const token = line.trim().match(/^\{\{(diagram|canvas):([^}]+)}}$/);
     if (!token) return line;

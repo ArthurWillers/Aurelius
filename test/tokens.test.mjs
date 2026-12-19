@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { CHARS_PER_TOKEN, LARGE_INLINE_DIAGRAM_CHARS, estimateTokens } from "../core/tokens.mjs";
+import { CHARS_PER_TOKEN, LARGE_INLINE_DIAGRAM_CHARS, analyzeTokenCost, estimateTokens } from "../core/tokens.mjs";
 
 const projectRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const exampleSite = path.join(projectRoot, "examples", "product-docs");
@@ -76,14 +76,16 @@ test("token report on examples/product-docs matches built files exactly", async 
     );
 
     assert.ok(payload.tokens.topConsumers.length > 0);
-    assert.ok(payload.tokens.waste.some((item) => item.kind === "repeated-frontmatter"));
+    assert.deepEqual(
+      payload.tokens.waste.filter((item) => item.kind === "repeated-frontmatter"),
+      [],
+    );
 
     const checkHuman = runCli("check", "--site", exampleSite);
     assert.equal(checkHuman.status, 0, checkHuman.stderr);
     assert.match(checkHuman.stdout, /Custo estimado de tokens/);
     assert.match(checkHuman.stdout, /Total do site:/);
     assert.match(checkHuman.stdout, /Maiores consumidores:/);
-    assert.match(checkHuman.stdout, /Desperdício detectado/);
   } finally {
     await rm(distDir, { recursive: true, force: true });
   }
@@ -143,9 +145,20 @@ test("token report detects repeated frontmatter, embedded navigation, and large 
     assert.equal(result.status, 0, result.stderr);
     const payload = JSON.parse(result.stdout);
     const kinds = new Set(payload.tokens.waste.map((item) => item.kind));
-    assert.ok(kinds.has("repeated-frontmatter"));
+    assert.ok(!kinds.has("repeated-frontmatter"));
     assert.ok(kinds.has("embedded-navigation"));
     assert.ok(kinds.has("large-inline-diagram"));
+
+    const detectorReport = analyzeTokenCost({
+      documents: [{ id: "home", title: "Home", sourcePath: "content/home.md", body: "Hello" }],
+      diagrams: [],
+      config: {},
+      context: {},
+      markdownForCopy: () => "---\nid: home\ntitle: Home\n---\n\nHello\n",
+      renderLlmsIndex: () => "",
+      renderManifestJson: () => "{}",
+    });
+    assert.ok(detectorReport.waste.some((item) => item.kind === "repeated-frontmatter"));
   } finally {
     await rm(site, { recursive: true, force: true });
   }

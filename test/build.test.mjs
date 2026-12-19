@@ -139,7 +139,8 @@ test("build emits human, Markdown, and agent-readable projections", async (conte
   const nativeBox = diagramSvg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
   assert.ok(nativeBox[2] < 800 && nativeBox[3] < 500, "small native diagrams follow their content bounds");
   assert.match(html, /href="guide\/index\.html#contrato"/);
-  assert.match(markdown, /^---/);
+  assert.doesNotMatch(markdown, /^---/);
+  assert.match(markdown, /^# /);
   assert.equal(JSON.parse(document).raw, undefined);
   assert.equal(JSON.parse(manifest).entrypoints.fullCorpus, "llms-full.txt");
   assert.match(corpus, /aurelius:id=guide/);
