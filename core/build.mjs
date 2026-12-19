@@ -56,6 +56,7 @@ import {
   slugify,
 } from "./shared.mjs";
 import { createValidationIssue, validate } from "./validation.mjs";
+import { analyzeTokenCost, formatTokenReport } from "./tokens.mjs";
 
 const frameworkRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
@@ -2232,6 +2233,36 @@ function replacePlaceholders(html, siteCss, siteJs) {
     .replace(siteJsPlaceholder, "<script>" + siteJs + "</script>");
 }
 
+function renderManifestJson(config, versionNavigation = null) {
+  return (
+    JSON.stringify(
+      {
+        apiVersion: 1,
+        framework: config.framework || { name: "Aurelius" },
+        entrypoints: {
+          index: "api/index.json",
+          graph: "api/graph.json",
+          search: "api/search.json",
+          documents: "api/documents/{id}.json",
+          diagrams: "api/diagrams/{id}.json",
+          humanOverview: "llms.txt",
+          fullCorpus: "llms-full.txt",
+          markdown: "markdown/{id}.md",
+          ...(versionNavigation ? { versions: "api/versions.json" } : {}),
+        },
+        ...(versionNavigation ? { versioning: { current: versionNavigation.current.id, catalog: "api/versions.json" } } : {}),
+        schemas: {
+          document: "api/schema/document.schema.json",
+          diagram: "api/schema/diagram.schema.json",
+        },
+        sourceOfTruth: ["content/*.md", "diagrams/*.json", "diagrams/**/*.{mmd,mermaid}", "diagrams/artifacts/*.{html,svg}"],
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}
+
 function renderLlmsIndex(config, documents, diagrams) {
   const english = String(config.language || "").toLowerCase().startsWith("en");
   if (english) return [
@@ -2489,8 +2520,26 @@ async function build({
     ";base64," +
     (await readFile(logoSource)).toString("base64");
 
+  const tokenContext = {
+    documentMap: new Map(documents.map((document) => [document.id, document])),
+    diagramMap: new Map(diagrams.map((diagram) => [diagram.id, diagram])),
+    colors: config.colors,
+    config,
+    logoDataUrl,
+  };
+
   if (checkOnly && json) {
     const issues = await validate(documents, diagrams, config, siteRoot, { collect: true });
+    const tokens = analyzeTokenCost({
+      documents,
+      diagrams,
+      config,
+      context: tokenContext,
+      versionNavigation,
+      markdownForCopy,
+      renderLlmsIndex,
+      renderManifestJson,
+    });
     return {
       ok: issues.length === 0,
       issues,
@@ -2499,12 +2548,23 @@ async function build({
         diagrams: diagrams.length,
         issueCount: issues.length,
       },
+      tokens,
     };
   }
 
   await validate(documents, diagrams, config, siteRoot);
 
   if (checkOnly) {
+    const tokens = analyzeTokenCost({
+      documents,
+      diagrams,
+      config,
+      context: tokenContext,
+      versionNavigation,
+      markdownForCopy,
+      renderLlmsIndex,
+      renderManifestJson,
+    });
     console.log(
       "Documentação válida: " +
         documents.length +
@@ -2512,6 +2572,7 @@ async function build({
         diagrams.length +
         " diagramas.",
     );
+    console.log(formatTokenReport(tokens));
     return;
   }
 
@@ -2665,31 +2726,7 @@ async function build({
   );
   await writeOutput(
     path.posix.join("api", "manifest.json"),
-    JSON.stringify(
-      {
-        apiVersion: 1,
-        framework: config.framework || { name: "Aurelius" },
-        entrypoints: {
-          index: "api/index.json",
-          graph: "api/graph.json",
-          search: "api/search.json",
-          documents: "api/documents/{id}.json",
-          diagrams: "api/diagrams/{id}.json",
-          humanOverview: "llms.txt",
-          fullCorpus: "llms-full.txt",
-          markdown: "markdown/{id}.md",
-          ...(versionNavigation ? { versions: "api/versions.json" } : {}),
-        },
-        ...(versionNavigation ? { versioning: { current: versionNavigation.current.id, catalog: "api/versions.json" } } : {}),
-        schemas: {
-          document: "api/schema/document.schema.json",
-          diagram: "api/schema/diagram.schema.json",
-        },
-        sourceOfTruth: ["content/*.md", "diagrams/*.json", "diagrams/**/*.{mmd,mermaid}", "diagrams/artifacts/*.{html,svg}"],
-      },
-      null,
-      2,
-    ) + "\n",
+    renderManifestJson(config, versionNavigation),
   );
   if (versionNavigation) {
     const catalogPath = path.posix.join(
