@@ -17,7 +17,7 @@ function usage() {
     [
       "Aurelius — static documentation for people and agents.",
       "",
-      "Comandos:",
+      "Commands:",
       "  aurelius init <pasta> [--title <titulo>] [--logo <marca.svg|marca.png|marca.jpeg|marca.jpg>]",
       "  aurelius check --site <pasta> [--json]",
       "  aurelius build --site <pasta>",

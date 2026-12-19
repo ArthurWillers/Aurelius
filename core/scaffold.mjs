@@ -326,11 +326,11 @@ export async function initializeVisual({ id, site, kind, format } = {}) {
   if (!format) {
     if (kind === "custom") format = "html";
     else if (mermaidScaffoldKinds.has(kind)) format = "mermaid";
-    else throw new Error("O tipo `" + kind + "` não possui um scaffold Mermaid equivalente. Escolha explicitamente `--format html` ou `--format svg`, ou use JSON nativo quando o tipo permitir.");
+    else throw new Error("O tipo `" + kind + "` não tem um scaffold Mermaid equivalente. Escolha explicitamente `--format html` ou `--format svg`, ou use JSON nativo quando o tipo permitir.");
   }
   if (!supportedFormats.has(format)) throw new Error("Formato inválido: " + format + ". Use `mermaid`, `html` ou `svg`.");
   if (format === "mermaid" && !mermaidScaffoldKinds.has(kind)) {
-    throw new Error("O tipo `" + kind + "` não possui um scaffold Mermaid equivalente. Use `--format html` ou `--format svg`.");
+    throw new Error("O tipo `" + kind + "` não tem um scaffold Mermaid equivalente. Use `--format html` ou `--format svg`.");
   }
   if (kind === "custom" && format !== "html") {
     throw new Error("O tipo `custom` exige `--format html`.");

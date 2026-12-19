@@ -446,7 +446,7 @@ test("visual init scaffolds declarative Mermaid, HTML, and SVG sources without o
   await initializeVisual({ id: "access-flow", site, kind: "sankey" });
   assert.match(await readFile(path.join(site, "diagrams", "artifacts", "access-flow.mmd"), "utf8"), /^sankey-beta/);
 
-  await assert.rejects(initializeVisual({ id: "risk-radar", site, kind: "radar" }), /não possui um scaffold Mermaid equivalente/);
+  await assert.rejects(initializeVisual({ id: "risk-radar", site, kind: "radar" }), /não tem um scaffold Mermaid equivalente/);
   await assert.rejects(access(path.join(site, "diagrams", "risk-radar.json")));
 
   const types = spawnSync(process.execPath, ["cli.mjs", "visual", "types"], { cwd: projectRoot, encoding: "utf8" });

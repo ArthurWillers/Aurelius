@@ -67,7 +67,7 @@ export async function loadVersionedSite(siteArgument) {
     await assertExists(path.join(versionSiteRoot, "site.config.json"), "site.config.json da versão " + version.id);
     const canonicalVersionRoot = await realpath(versionSiteRoot);
     if (!isWithin(canonicalRoot, canonicalVersionRoot)) {
-      throw new Error("O site da versão não pode sair da raiz do catálogo por meio de links simbólicos: " + version.site);
+      throw new Error("O site da versão não pode sair da raiz do catálogo por links simbólicos: " + version.site);
     }
     const siteConfig = await readSiteConfig(versionSiteRoot);
     if (siteConfig.versioning) {
@@ -94,7 +94,7 @@ export async function loadVersionedSite(siteArgument) {
   }
   const canonicalOutputDirectory = await canonicalDestination(rootOutputDirectory);
   if (!isWithin(canonicalRoot, canonicalOutputDirectory) || canonicalOutputDirectory === canonicalRoot) {
-    throw new Error("outputDirectory do catálogo não pode escapar da raiz do site por meio de links simbólicos.");
+    throw new Error("outputDirectory do catálogo não pode escapar da raiz do site por links simbólicos.");
   }
   for (const version of versions) {
     if (pathsOverlap(canonicalOutputDirectory, version.canonicalSiteRoot)) {
