@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 import { writeSync } from "node:fs";
-import { initializeDocumentation } from "./core/build.mjs";
+import path from "node:path";
+import { initializeDocumentation, issueFromError } from "./core/build.mjs";
 import { buildDocumentation, resolveCurrentVersionSite } from "./core/versioning.mjs";
 import { developDocumentation } from "./core/dev.mjs";
 import { initializeVisual, listVisualTypes } from "./core/scaffold.mjs";
@@ -18,7 +19,7 @@ function usage() {
       "",
       "Comandos:",
       "  aurelius init <pasta> [--title <titulo>] [--logo <marca.svg|marca.png|marca.jpeg|marca.jpg>]",
-      "  aurelius check --site <pasta>",
+      "  aurelius check --site <pasta> [--json]",
       "  aurelius build --site <pasta>",
       "  aurelius dev --site <pasta> [--port 4173]",
       "  aurelius visual init <id> --site <pasta> --kind <tipo> [--format mermaid|html|svg]",
@@ -33,6 +34,16 @@ function usage() {
 const command = process.argv[2];
 const legacyBuild = command === "--site" || command === "--check";
 const visualCommand = process.argv[3];
+const jsonOutput = process.argv.includes("--json");
+const isJsonCheck = command === "check" && jsonOutput;
+
+async function runCheckCommand() {
+  const report = await buildDocumentation({ site: optionValue("--site"), checkOnly: true, json: jsonOutput });
+  if (jsonOutput && report) {
+    writeSync(1, JSON.stringify(report, null, 2) + "\n");
+    if (!report.ok) process.exitCode = 1;
+  }
+}
 
 async function runVisualCommand() {
   if (visualCommand === "init") {
@@ -61,7 +72,7 @@ const action =
     : command === "visual"
       ? runVisualCommand()
       : command === "check"
-        ? buildDocumentation({ site: optionValue("--site"), checkOnly: true })
+        ? runCheckCommand()
         : command === "build"
           ? buildDocumentation({ site: optionValue("--site") })
           : command === "dev"
@@ -73,6 +84,18 @@ const action =
                 : Promise.reject(new Error("Unknown command: " + command + "\n\nUse `aurelius help` to list commands."));
 
 action.catch((error) => {
+  if (isJsonCheck) {
+    const siteArg = optionValue("--site");
+    const sitePath = siteArg ? path.resolve(process.cwd(), siteArg) : null;
+    const issue = issueFromError(error, sitePath);
+    writeSync(1, JSON.stringify({
+      ok: false,
+      issues: [issue],
+      summary: { documents: 0, diagrams: 0, issueCount: 1 },
+    }, null, 2) + "\n");
+    process.exitCode = 1;
+    return;
+  }
   console.error("Aurelius failed:\n" + error.stack);
   process.exitCode = 1;
 });

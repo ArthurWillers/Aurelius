@@ -55,7 +55,7 @@ import {
   scriptSafeJson,
   slugify,
 } from "./shared.mjs";
-import { validate } from "./validation.mjs";
+import { createValidationIssue, validate } from "./validation.mjs";
 
 const frameworkRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
@@ -2382,9 +2382,63 @@ async function assertSafeOutputDirectory(runtimeDirectory) {
   }
 }
 
+function issueFromError(error, siteRootPath) {
+  const message = String(error?.message || error);
+  let code = "check-error";
+  let file = null;
+  let line = null;
+  let expected = null;
+  let suggestion = null;
+
+  const normalizePath = (rawPath) => {
+    if (!rawPath) return null;
+    if (!siteRootPath) return rawPath;
+    if (path.isAbsolute(rawPath)) return path.relative(siteRootPath, rawPath);
+    return rawPath;
+  };
+
+  let match;
+  if ((match = message.match(/^Frontmatter ausente em (.+)$/))) {
+    code = "missing-frontmatter";
+    file = normalizePath(match[1].trim());
+    line = 1;
+    expected = "Bloco de frontmatter delimitado por --- no início do arquivo.";
+    suggestion = "Adicione o cabeçalho YAML entre linhas --- com id, title, description, type, status e visibility.";
+  } else if ((match = message.match(/^Campo (\S+) ausente em (.+)$/))) {
+    code = "missing-frontmatter-field";
+    file = normalizePath(match[2].trim());
+    line = 1;
+    expected = "Campo obrigatório '" + match[1] + "' no frontmatter.";
+    suggestion = "Adicione '" + match[1] + ": <valor>' no frontmatter.";
+  } else if ((match = message.match(/^Configuração ausente: (.+)$/))) {
+    code = "missing-config";
+    file = normalizePath(match[1].trim());
+    expected = "Arquivo site.config.json na raiz do site.";
+  } else if ((match = message.match(/^Logo ausente: (.+)$/))) {
+    code = "missing-logo";
+    file = normalizePath(match[1].trim());
+    expected = "Arquivo de logo existente em brand.logoSource.";
+  } else if (message.includes("brand.logoSource")) {
+    code = "invalid-config";
+    file = "site.config.json";
+    expected = "Propriedade brand.logoSource apontando para um arquivo de imagem no site.";
+  } else if (/mermaid|Artefato HTML|Artefato SVG|htmlSource|svgSource|source declarativo|source precisa/i.test(message)) {
+    code = "invalid-diagram";
+    const fileMatch = message.match(/(?:em|ausente:)\s+([^\s]+\.(?:json|mmd|mermaid|html?|svg))/i);
+    if (fileMatch) file = normalizePath(fileMatch[1]);
+  } else if (error instanceof SyntaxError) {
+    code = "invalid-json";
+    const lineMatch = message.match(/line (\d+)/i);
+    if (lineMatch) line = Number(lineMatch[1]);
+  }
+
+  return createValidationIssue({ code, file, line, message, expected, suggestion });
+}
+
 async function build({
   siteRoot: siteRootOverride,
   checkOnly = process.argv.includes("--check"),
+  json = false,
   versionNavigation = null,
 } = {}) {
   if (siteRootOverride) {
@@ -2434,6 +2488,19 @@ async function build({
     logoMimeType(logoSource) +
     ";base64," +
     (await readFile(logoSource)).toString("base64");
+
+  if (checkOnly && json) {
+    const issues = await validate(documents, diagrams, config, siteRoot, { collect: true });
+    return {
+      ok: issues.length === 0,
+      issues,
+      summary: {
+        documents: documents.length,
+        diagrams: diagrams.length,
+        issueCount: issues.length,
+      },
+    };
+  }
 
   await validate(documents, diagrams, config, siteRoot);
 
@@ -2703,7 +2770,7 @@ async function build({
   );
 }
 
-export { build as buildSiteDocumentation, build as buildDocumentation };
+export { build as buildSiteDocumentation, build as buildDocumentation, issueFromError };
 
 const invokedDirectly =
   process.argv[1] &&

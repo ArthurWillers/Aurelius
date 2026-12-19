@@ -118,22 +118,46 @@ async function copyDirectoryContents(source, destination) {
   }
 }
 
-export async function buildDocumentation({ site: siteArgument, checkOnly = process.argv.includes("--check") } = {}) {
+export async function buildDocumentation({ site: siteArgument, checkOnly = process.argv.includes("--check"), json = false } = {}) {
   const site = await loadVersionedSite(siteArgument);
   if (!site.config.versioning) {
-    return buildSiteDocumentation({ siteRoot: site.siteRoot, checkOnly });
+    return buildSiteDocumentation({ siteRoot: site.siteRoot, checkOnly, json });
   }
 
+  const versionReports = [];
   for (const version of site.versions) {
-    await buildSiteDocumentation({
+    const report = await buildSiteDocumentation({
       siteRoot: version.siteRoot,
       checkOnly,
+      json: checkOnly && json,
       versionNavigation: {
         current: version,
         language: site.config.language,
         versions: site.versions,
       },
     });
+    if (checkOnly && json && report) {
+      versionReports.push({ version, report });
+    }
+  }
+
+  if (checkOnly && json) {
+    const issues = versionReports.flatMap(({ version, report }) =>
+      report.issues.map((issue) => ({
+        ...issue,
+        file: issue.file ? path.posix.join(version.site, issue.file) : version.site,
+      })),
+    );
+    return {
+      ok: issues.length === 0,
+      issues,
+      summary: {
+        versions: site.versions.length,
+        documents: versionReports.reduce((sum, entry) => sum + entry.report.summary.documents, 0),
+        diagrams: versionReports.reduce((sum, entry) => sum + entry.report.summary.diagrams, 0),
+        issueCount: issues.length,
+      },
+    };
   }
 
   if (checkOnly) {
