@@ -2074,7 +2074,57 @@ function renderVersionSwitcher(currentDocument, versionNavigation) {
     '</span><strong>' + currentLabel + '</strong></summary><div class="version-options">' + options + "</div></details>";
 }
 
-function renderNavigation(currentDocument, documents, config, logoDataUrl, versionNavigation) {
+function renderLocaleSwitcher(currentDocument, config, bilingualData) {
+  if (!config.i18n?.locales?.length) return "";
+  const copy = messages(config);
+  const currentLocale = currentDocument.locale || config.language;
+  const docOut = documentOutputPath(currentDocument);
+  const currentFullOut = path.posix.join(currentLocale, docOut);
+  const options = config.i18n.locales.map((locale) => {
+    const label = config.i18n.labels?.[locale] || locale;
+    const isCurrent = locale === currentLocale;
+    const targetDocs = bilingualData?.effectiveByLocale?.get(locale) || [];
+    const targetDoc = targetDocs.find((item) => item.id === currentDocument.id);
+    const targetFullOut = path.posix.join(locale, docOut);
+    const href = relativeOutputHref(currentFullOut, targetFullOut);
+    const isFallback = Boolean(targetDoc?.fallback);
+    return '<a href="' + escapeAttribute(href) + '"' +
+      (isCurrent ? ' aria-current="page"' : "") +
+      ' hreflang="' + escapeAttribute(locale) + '">' +
+      escapeHtml(label) +
+      (isFallback ? ' <span class="nav-fallback-badge">' + escapeHtml(copy.untranslatedBadge) + '</span>' : "") +
+      "</a>";
+  }).join("");
+  const currentLabel = escapeHtml(config.i18n.labels?.[currentLocale] || currentLocale);
+  return '<details class="version-switcher locale-switcher"><summary><span>' +
+    escapeHtml(copy.languageSwitcher) +
+    '</span><strong>' + currentLabel + '</strong></summary><div class="version-options">' + options + "</div></details>";
+}
+
+function renderHreflangLinks(currentDocument, config, bilingualData) {
+  if (!config.i18n?.locales?.length) return "";
+  const currentLocale = currentDocument.locale || config.language;
+  const defaultLocale = config.i18n.defaultLocale;
+  const docOut = documentOutputPath(currentDocument);
+  const currentFullOut = path.posix.join(currentLocale, docOut);
+  const links = [];
+  const canonicalHref = currentDocument.fallback
+    ? relativeOutputHref(currentFullOut, path.posix.join(defaultLocale, docOut))
+    : relativeOutputHref(currentFullOut, currentFullOut);
+  links.push('<link rel="canonical" href="' + escapeAttribute(canonicalHref) + '">');
+  for (const locale of config.i18n.locales) {
+    const targetDocs = bilingualData?.effectiveByLocale?.get(locale) || [];
+    const targetDoc = targetDocs.find((item) => item.id === currentDocument.id);
+    if (!targetDoc) continue;
+    const href = relativeOutputHref(currentFullOut, path.posix.join(locale, docOut));
+    links.push('<link rel="alternate" hreflang="' + escapeAttribute(locale) + '" href="' + escapeAttribute(href) + '">');
+  }
+  const defaultHref = relativeOutputHref(currentFullOut, path.posix.join(defaultLocale, docOut));
+  links.push('<link rel="alternate" hreflang="x-default" href="' + escapeAttribute(defaultHref) + '">');
+  return links.join("\n");
+}
+
+function renderNavigation(currentDocument, documents, config, logoDataUrl, versionNavigation, bilingualData = null) {
   const copy = messages(config);
   const byId = new Map(documents.map((document) => [document.id, document]));
   const repositoryUrl = config.repository?.url || "";
@@ -2120,7 +2170,7 @@ function renderNavigation(currentDocument, documents, config, logoDataUrl, versi
       escapeHtml(config.brand.kicker || config.framework?.name || "aurelius") +
       "</span></a>",
     '<nav class="nav" aria-label="' + escapeAttribute(copy.primaryNavigation) + '">' + links + "</nav>",
-    '<div class="masthead-tools">', renderVersionSwitcher(currentDocument, versionNavigation), visibleRepositoryLink,
+    '<div class="masthead-tools">', renderVersionSwitcher(currentDocument, versionNavigation), renderLocaleSwitcher(currentDocument, config, bilingualData), visibleRepositoryLink,
     '<div class="search"><label class="sr-only" for="site-search">' + escapeHtml(copy.search) + '</label><input id="site-search" data-search-input type="search" autocomplete="off" placeholder="' + escapeAttribute(copy.searchPlaceholder) + '" aria-controls="site-search-results" aria-expanded="false"><kbd>⌘ K</kbd><div id="site-search-results" class="search-results" data-search-results role="listbox"></div></div>',
     "</div>",
     "</header>",
@@ -2139,11 +2189,19 @@ function renderSiteSidebar(currentDocument, documents, config) {
     const itemPath = groupPath + "-" + index;
     if (typeof item === "string") {
       const document = byId.get(item);
-      return document
-        ? '<a href="' + escapeAttribute(pageHref(currentDocument.id, document.id)) + '"' +
-          (document.id === currentDocument.id ? ' aria-current="page"' : "") + '>' +
-          escapeHtml(navigationLabel(document)) + "</a>"
+      if (!document) return "";
+      const fallbackBadge = document.fallback
+        ? ' <span class="nav-fallback-badge" title="' +
+          escapeAttribute(
+            copy.fallbackNotice
+              .replace("{locale}", document.locale)
+              .replace("{source}", document.fallbackFrom || config.i18n?.defaultLocale || ""),
+          ) +
+          '">' + escapeHtml(copy.untranslatedBadge) + "</span>"
         : "";
+      return '<a href="' + escapeAttribute(pageHref(currentDocument.id, document.id)) + '"' +
+        (document.id === currentDocument.id ? ' aria-current="page"' : "") + '>' +
+        escapeHtml(navigationLabel(document)) + fallbackBadge + "</a>";
     }
     const nestedItems = item.items || [];
     const nested = renderItems(nestedItems, itemPath);
@@ -2258,6 +2316,7 @@ function renderHtmlDocument(document, documents, config, context) {
       " · " +
     escapeHtml(config.siteTitle) +
     "</title>",
+    renderHreflangLinks(document, config, context.bilingualData),
     '<link rel="icon" href="' + escapeAttribute(context.logoDataUrl) + '">',
     '<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">',
     "<style>",
@@ -2268,7 +2327,7 @@ function renderHtmlDocument(document, documents, config, context) {
     "<body>",
     '<div class="reading-progress" data-reading-progress aria-hidden="true"></div>',
     '<div class="shell">',
-    renderNavigation(document, documents, config, context.logoDataUrl, context.versionNavigation),
+    renderNavigation(document, documents, config, context.logoDataUrl, context.versionNavigation, context.bilingualData),
     article,
     '<footer class="footer"><span>' +
       escapeHtml(config.footer?.left || copy.staticDocumentation) +

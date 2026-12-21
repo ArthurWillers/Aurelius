@@ -1467,6 +1467,24 @@ html {
   color: var(--ink);
 }
 
+.nav-fallback-badge {
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--soft);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  margin-left: 6px;
+  padding: 1px 5px;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.fallback-notice,
+.version-notice {
+  border-left: 3px solid var(--accent);
+}
+
 .repo-link {
   align-items: center;
   border: 1px solid var(--rule);
