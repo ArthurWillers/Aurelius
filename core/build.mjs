@@ -2154,10 +2154,10 @@ function renderVersionNotice(currentDocument, config, versionNavigation) {
   );
   const href = relativeOutputHref(currentOutput, targetOutput);
   const noticeText = copy.oldVersionNotice
-    .replace("{current}", currentLabel)
-    .replace("{latest}", latestLabel);
+    .replaceAll("{current}", currentLabel)
+    .replaceAll("{latest}", latestLabel);
   const linkText = (hasSamePage ? copy.oldVersionSamePage : copy.oldVersionFallback)
-    .replace("{latest}", latestLabel);
+    .replaceAll("{latest}", latestLabel);
   return '<p class="notice version-notice" role="status">' +
     escapeHtml(noticeText) + ' <a href="' + escapeAttribute(href) + '">' + escapeHtml(linkText) + "</a></p>";
 }
@@ -2270,6 +2270,38 @@ function renderNavigation(currentDocument, documents, config, logoDataUrl, versi
   ].join("");
 }
 
+function statusGroup(status) {
+  const normalized = String(status || "").trim().toLowerCase();
+  if ([
+    "draft", "planned", "proposed", "rfc", "in-progress", "wip",
+    "planejado", "planejamento", "rascunho", "proposta", "em-andamento",
+  ].includes(normalized)) {
+    return "planning";
+  }
+  if ([
+    "deprecated", "superseded", "archived", "legacy",
+    "depreciado", "arquivado", "legado",
+  ].includes(normalized)) {
+    return "legacy";
+  }
+  return "implemented";
+}
+
+function renderFooterRight(config, copy) {
+  const base = String(config.footer?.right || copy.sourceForReaders || "").trim();
+  const fwName = String(config.framework?.name || "Aurelius").trim();
+  const fwVersion = config.framework?.version ? "v" + String(config.framework.version).trim() : "";
+  const escapedName = fwName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (fwVersion && new RegExp("\\b" + escapedName + "\\s+v?" + fwVersion.replace(/^v/, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(base)) {
+    return escapeHtml(base);
+  }
+  if (fwVersion && new RegExp("\\b" + escapedName + "\\b", "i").test(base)) {
+    return escapeHtml(base.replace(new RegExp("\\b" + escapedName + "\\b", "i"), fwName + " " + fwVersion));
+  }
+  const badge = '<span class="aurelius-version">' + escapeHtml(fwName + (fwVersion ? " " + fwVersion : "")) + "</span>";
+  return base ? escapeHtml(base) + " · " + badge : badge;
+}
+
 function renderSiteSidebar(currentDocument, documents, config, versionNavigation = null, bilingualData = null) {
   const copy = messages(config);
   const byId = new Map(documents.map((document) => [document.id, document]));
@@ -2278,11 +2310,18 @@ function renderSiteSidebar(currentDocument, documents, config, versionNavigation
     return prefix && document.title.startsWith(prefix) ? document.title.slice(prefix.length).trimStart() : document.title;
   };
   const containsCurrent = (items) => navigationItemIds(items).includes(currentDocument.id);
+  const counts = { implemented: 0, planning: 0, legacy: 0 };
+  const countedIds = new Set();
   const renderItems = (items, groupPath) => items.map((item, index) => {
     const itemPath = groupPath + "-" + index;
     if (typeof item === "string") {
       const document = byId.get(item);
       if (!document) return "";
+      const group = statusGroup(document.status);
+      if (!countedIds.has(document.id)) {
+        countedIds.add(document.id);
+        counts[group] += 1;
+      }
       const fallbackBadge = document.fallback
         ? ' <span class="nav-fallback-badge" title="' +
           escapeAttribute(
@@ -2292,10 +2331,17 @@ function renderSiteSidebar(currentDocument, documents, config, versionNavigation
           ) +
           '">' + escapeHtml(copy.untranslatedBadge) + "</span>"
         : "";
+      const statusBadge = group === "planning"
+        ? ' <span class="nav-status-badge nav-status-planning">' + escapeHtml(copy.statusPlanningBadge) + "</span>"
+        : group === "legacy"
+          ? ' <span class="nav-status-badge nav-status-legacy">' + escapeHtml(copy.statusLegacyBadge) + "</span>"
+          : "";
       return '<a href="' + escapeAttribute(pageHref(currentDocument.id, document.id)) + '"' +
+        ' data-status-group="' + escapeAttribute(group) + '"' +
         (document.description ? ' title="' + escapeAttribute(document.description) + '"' : "") +
         (document.id === currentDocument.id ? ' aria-current="page"' : "") + '>' +
-        escapeHtml(navigationLabel(document)) + fallbackBadge + "</a>";
+        '<span class="nav-link-label">' + escapeHtml(navigationLabel(document)) + fallbackBadge + "</span>" +
+        statusBadge + "</a>";
     }
     const nestedItems = item.items || [];
     const nested = renderItems(nestedItems, itemPath);
@@ -2325,7 +2371,14 @@ function renderSiteSidebar(currentDocument, documents, config, versionNavigation
     '<kbd>⌘ K</kbd>' +
     '<div id="site-search-results" class="search-results" data-search-results role="listbox"></div>' +
     '</div>';
-  return '<aside class="site-sidebar">' + controls + searchHtml +
+  const statusFilterHtml = counts.planning > 0 && counts.implemented > 0
+    ? '<div class="sidebar-status-filter" data-status-filter role="group" aria-label="' + escapeAttribute(copy.statusFilterLabel) + '">' +
+      '<button type="button" data-filter-status="all" aria-pressed="true">' + escapeHtml(copy.statusAll) + "</button>" +
+      '<button type="button" data-filter-status="implemented" aria-pressed="false">' + escapeHtml(copy.statusImplemented) + " (" + counts.implemented + ")</button>" +
+      '<button type="button" data-filter-status="planning" aria-pressed="false">' + escapeHtml(copy.statusPlanning) + " (" + counts.planning + ")</button>" +
+      "</div>"
+    : "";
+  return '<aside class="site-sidebar">' + controls + searchHtml + statusFilterHtml +
     '<details class="site-sidebar-drawer" data-nav-drawer open><summary>' +
     escapeHtml(copy.documentationNavigation) + '</summary><nav aria-label="' + escapeAttribute(copy.documentationNavigation) + '">' + sections + '</nav></details></aside>';
 }
@@ -2360,9 +2413,9 @@ function renderHtmlDocument(document, documents, config, context) {
     renderBreadcrumb(document, config),
     '<p class="eyebrow">' +
       escapeHtml(document.type) +
-      " · " +
+      ' <span class="status-pill status-pill--' + escapeAttribute(statusGroup(document.status)) + '">' +
       escapeHtml(document.status) +
-      " · " +
+      "</span> · " +
       escapeHtml(
         copy.readingTime.replace(
           "{min}",
@@ -2501,10 +2554,8 @@ function renderHtmlDocument(document, documents, config, context) {
     '<footer class="footer"><span>' +
       escapeHtml(config.footer?.left || copy.staticDocumentation) +
       "</span><span>" +
-      escapeHtml(config.footer?.right || copy.sourceForReaders) +
-      ' · <span class="aurelius-version">' +
-      escapeHtml((config.framework?.name || "Aurelius") + (config.framework?.version ? " v" + config.framework.version : "")) +
-      "</span></span></footer>",
+      renderFooterRight(config, copy) +
+      "</span></footer>",
     "</div>",
     "<script>window.__SEARCH_INDEX__ = " +
       scriptSafeJson(searchIndex) +

@@ -177,6 +177,37 @@
     });
   });
 
+  var statusFilter = document.querySelector("[data-status-filter]");
+  if (statusFilter) {
+    var sidebarNav = statusFilter.parentElement && statusFilter.parentElement.querySelector("nav");
+    var filterButtons = Array.prototype.slice.call(statusFilter.querySelectorAll("[data-filter-status]"));
+    var applyStatusFilter = function (value) {
+      filterButtons.forEach(function (button) {
+        button.setAttribute("aria-pressed", button.dataset.filterStatus === value ? "true" : "false");
+      });
+      if (!sidebarNav) return;
+      sidebarNav.querySelectorAll("a[data-status-group]").forEach(function (link) {
+        link.hidden = value !== "all" && link.dataset.statusGroup !== value;
+      });
+      Array.prototype.slice.call(sidebarNav.querySelectorAll(".nav-folder, .nav-section")).reverse().forEach(function (details) {
+        var visibleLinks = details.querySelectorAll("a[data-status-group]:not([hidden])").length;
+        details.hidden = value !== "all" && visibleLinks === 0;
+        if (value !== "all" && visibleLinks > 0) details.open = true;
+      });
+    };
+    filterButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        var value = button.dataset.filterStatus;
+        applyStatusFilter(value);
+        try { window.sessionStorage.setItem("aurelius:status-filter", value); } catch (error) {}
+      });
+    });
+    try {
+      var initial = window.sessionStorage.getItem("aurelius:status-filter");
+      if (initial && initial !== "all") applyStatusFilter(initial);
+    } catch (error) {}
+  }
+
   function status(message, trigger) {
     var scope = trigger && trigger.closest(".article-actions, .diagram-actions, .code-figure, [data-html-artifact], [data-standalone-visual]");
     var target = scope && scope.querySelector("[data-action-status]");

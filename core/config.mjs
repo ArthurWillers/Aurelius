@@ -324,6 +324,12 @@ export function messages(config) {
         readingTime: "{min} min read",
         headingLink: "Link to section",
         backToTop: "Back to top ↑",
+        statusFilterLabel: "Filter by status",
+        statusAll: "All",
+        statusImplemented: "Built",
+        statusPlanning: "Planned",
+        statusPlanningBadge: "plan",
+        statusLegacyBadge: "legacy",
       }
     : {
         home: "Início", primaryNavigation: "Navegação principal", search: "Buscar", searchPlaceholder: "Buscar…",
@@ -363,5 +369,11 @@ export function messages(config) {
         readingTime: "{min} min de leitura",
         headingLink: "Link para esta seção",
         backToTop: "Voltar ao topo ↑",
+        statusFilterLabel: "Filtrar por status",
+        statusAll: "Todas",
+        statusImplemented: "Implementado",
+        statusPlanning: "Planejamento",
+        statusPlanningBadge: "plan",
+        statusLegacyBadge: "legado",
       };
 }
