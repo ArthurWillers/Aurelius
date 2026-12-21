@@ -2,7 +2,7 @@
 
 import { writeSync } from "node:fs";
 import path from "node:path";
-import { initializeDocumentation, issueFromError } from "./core/build.mjs";
+import { initializeDocumentation, issueFromError, syncI18n } from "./core/build.mjs";
 import { buildDocumentation, resolveCurrentVersionSite } from "./core/versioning.mjs";
 import { developDocumentation } from "./core/dev.mjs";
 import { initializeVisual, listVisualTypes } from "./core/scaffold.mjs";
@@ -22,6 +22,8 @@ function usage() {
       "  aurelius check --site <pasta> [--json]",
       "  aurelius build --site <pasta>",
       "  aurelius dev --site <pasta> [--port 4173]",
+      "  aurelius i18n sync --site <pasta> [--doc <id>] [--locale <locale>]",
+      "  aurelius i18n ack --site <pasta> [--doc <id>]",
       "  aurelius visual init <id> --site <pasta> --kind <tipo> [--format mermaid|html|svg]",
       "  aurelius visual types",
       "  aurelius help",
@@ -66,10 +68,31 @@ async function runVisualCommand() {
   return Promise.reject(new Error("Unknown visual subcommand: " + visualCommand + "\n\nUse `aurelius visual types` to list types."));
 }
 
+async function runI18nCommand() {
+  const subcommand = process.argv[3];
+  if (subcommand !== "sync" && subcommand !== "ack") {
+    return Promise.reject(new Error("Unknown i18n subcommand: " + (subcommand || "") + "\n\nUse `aurelius i18n sync` or `aurelius i18n ack`."));
+  }
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const result = await syncI18n({
+    siteArgument: site,
+    docId: optionValue("--doc") || null,
+    locale: optionValue("--locale") || null,
+    ack: subcommand === "ack",
+  });
+  console.log(
+    (subcommand === "ack" ? "i18n ack" : "i18n sync") +
+      ": updated " + result.updated + " translation entr" + (result.updated === 1 ? "y" : "ies") +
+      " in " + path.relative(process.cwd(), result.file),
+  );
+}
+
 const action =
   command === "init"
     ? initializeDocumentation(process.argv[3])
-    : command === "visual"
+    : command === "i18n"
+      ? runI18nCommand()
+      : command === "visual"
       ? runVisualCommand()
       : command === "check"
         ? runCheckCommand()

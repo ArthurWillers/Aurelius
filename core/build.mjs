@@ -59,6 +59,7 @@ import {
   slugify,
 } from "./shared.mjs";
 import { createValidationIssue, validate } from "./validation.mjs";
+import { checkI18nParity, readI18nLock, updateI18nLock } from "./i18n.mjs";
 import { analyzeTokenCost, formatTokenReport } from "./tokens.mjs";
 import { buildSearchIndex } from "./search-index.mjs";
 
@@ -2618,6 +2619,17 @@ async function build({
 
   if (checkOnly && json) {
     const issues = await validate(documents, diagrams, config, siteRoot, { collect: true });
+    let i18nReport = null;
+    if (bilingualData) {
+      const lock = await readI18nLock(siteRoot, config.i18n.defaultLocale);
+      const parity = checkI18nParity({
+        documentsByLocale: bilingualData.documentsByLocale,
+        config,
+        lock,
+      });
+      issues.push(...parity.issues);
+      i18nReport = parity.report;
+    }
     const tokens = analyzeTokenCost({
       documents,
       diagrams,
@@ -2636,6 +2648,7 @@ async function build({
         diagrams: diagrams.length,
         issueCount: issues.length,
       },
+      ...(i18nReport ? { i18n: i18nReport } : {}),
       tokens,
     };
   }
@@ -2643,6 +2656,20 @@ async function build({
   await validate(documents, diagrams, config, siteRoot);
 
   if (checkOnly) {
+    let i18nReport = null;
+    if (bilingualData) {
+      const lock = await readI18nLock(siteRoot, config.i18n.defaultLocale);
+      const parity = checkI18nParity({
+        documentsByLocale: bilingualData.documentsByLocale,
+        config,
+        lock,
+      });
+      i18nReport = parity.report;
+      if (parity.issues.length) {
+        const lines = parity.issues.map((issue) => `  - [${issue.code}] ${issue.file || ""}: ${issue.message}`);
+        throw new Error("Translation parity check failed (" + parity.issues.length + " issues):\n" + lines.join("\n"));
+      }
+    }
     const tokens = analyzeTokenCost({
       documents,
       diagrams,
@@ -2658,7 +2685,8 @@ async function build({
         documents.length +
         " documentos e " +
         diagrams.length +
-        " diagramas.",
+        " diagramas." +
+        (i18nReport ? " Paridade i18n OK (" + i18nReport.locales.join(", ") + ")." : ""),
     );
     console.log(formatTokenReport(tokens));
     return;
@@ -2935,6 +2963,27 @@ async function build({
   console.log(
     "Documentation built in " + path.relative(process.cwd(), outputDirectory),
   );
+}
+
+export async function syncI18n({ siteArgument, docId = null, locale = null, ack = false }) {
+  if (!siteArgument) {
+    throw new Error("Specify a site: aurelius i18n " + (ack ? "ack" : "sync") + " --site path/to/site");
+  }
+  const previousRoot = siteRoot;
+  const previousContent = contentDirectory;
+  try {
+    siteRoot = path.resolve(process.cwd(), siteArgument);
+    contentDirectory = path.join(siteRoot, "content");
+    const config = normalizedConfig(await readJson(path.join(siteRoot, "site.config.json")));
+    if (!config.i18n) {
+      throw new Error("Site does not declare `i18n` in site.config.json.");
+    }
+    const { documentsByLocale } = await readBilingualDocuments(config);
+    return await updateI18nLock({ siteRoot, config, documentsByLocale, docId, locale, ack });
+  } finally {
+    siteRoot = previousRoot;
+    contentDirectory = previousContent;
+  }
 }
 
 export { build as buildSiteDocumentation, build as buildDocumentation, issueFromError };
