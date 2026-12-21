@@ -35,8 +35,48 @@ function fileExists(file) {
   return access(file).then(() => true, () => false);
 }
 
-export function createValidationIssue({ code, file = null, line = null, message, expected = null, suggestion = null }) {
-  return { code, file, line, message, expected, suggestion };
+export function createValidationIssue({ code, severity = "error", file = null, line = null, locale = null, message, expected = null, suggestion = null }) {
+  return { code, severity, file, line, ...(locale ? { locale } : {}), message, expected, suggestion };
+}
+
+export function applyIssueSeverities(issues, config = null, { strict = false } = {}) {
+  const overrides = config?.check?.severity || {};
+  const result = [];
+  for (const issue of issues) {
+    const override = overrides[issue.code];
+    if (override === "off") continue;
+    let severity = override || issue.severity || "error";
+    if (strict && severity === "warning") severity = "error";
+    result.push({ ...issue, severity });
+  }
+  return result;
+}
+
+export function findBacklinks({ documents, targetId }) {
+  const referencedBy = [];
+  const docLinkPattern = new RegExp("\\]\\(doc:" + escapeRegExp(targetId) + "(?:#[^)]*)?\\)", "g");
+  for (const document of documents) {
+    if (document.id === targetId) continue;
+    if ((document.related || []).includes(targetId)) {
+      referencedBy.push({
+        id: document.id,
+        title: document.title,
+        sourcePath: document.sourcePath,
+        kind: "related",
+      });
+    }
+    const prose = markdownWithoutFencedCode(document.body);
+    if (docLinkPattern.test(prose)) {
+      docLinkPattern.lastIndex = 0;
+      referencedBy.push({
+        id: document.id,
+        title: document.title,
+        sourcePath: document.sourcePath,
+        kind: "link",
+      });
+    }
+  }
+  return { targetId, referencedBy };
 }
 
 function createReporter(collect) {
@@ -893,6 +933,96 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
         expected: "At least one document referencing " + diagram.id + " via diagram frontmatter or {{diagram:" + diagram.id + "}}.",
         suggestion: "Reference {{diagram:" + diagram.id + "}} in a document under content/.",
       });
+    }
+  }
+
+  // Diagnostic checks (default severity: warning, promoted to error with --strict)
+  const navIds = new Set([
+    ...(config.navigation?.primary || []),
+    ...(config.navigation?.sections || []).flatMap((section) => navigationItemIds(section.items)),
+  ]);
+  const docById = new Map(documents.map((doc) => [doc.id, doc]));
+  const isUnpublished = (doc) => doc.draft || String(doc.status || "").toLowerCase() === "draft";
+
+  for (const document of documents) {
+    if (!navIds.has(document.id) && document.id !== "home") {
+      issues.push(
+        createValidationIssue({
+          code: "unlisted-in-nav",
+          severity: "warning",
+          file: document.sourcePath,
+          line: frontmatterFieldLine(document.raw, "id", document.id),
+          locale: document.locale || null,
+          message: `Document "${document.id}" is not in site navigation but is still emitted to LLM exports.`,
+          expected: "Document listed in navigation.primary or navigation.sections.",
+          suggestion: `Add "${document.id}" to navigation in site.config.json or remove the file if it should not be published.`,
+        }),
+      );
+    }
+
+    if (!isUnpublished(document)) {
+      for (const relId of document.related || []) {
+        const target = docById.get(relId);
+        if (target && isUnpublished(target)) {
+          issues.push(
+            createValidationIssue({
+              code: "link-to-unpublished",
+              severity: "warning",
+              file: document.sourcePath,
+              line: frontmatterFieldLine(document.raw, "related", relId),
+              locale: document.locale || null,
+              message: `Published document "${document.id}" relates to unpublished document "${relId}".`,
+              expected: "Related documents should be published (status != draft).",
+              suggestion: `Publish "${relId}" or remove it from related in "${document.id}".`,
+            }),
+          );
+        }
+      }
+      const prose = markdownWithoutFencedCode(document.body);
+      for (const match of prose.matchAll(/\]\(doc:([A-Za-z0-9._-]+)(?:#[^)]*)?\)/g)) {
+        const target = docById.get(match[1]);
+        if (target && isUnpublished(target)) {
+          issues.push(
+            createValidationIssue({
+              code: "link-to-unpublished",
+              severity: "warning",
+              file: document.sourcePath,
+              line: lineOf(document.raw, "doc:" + match[1]),
+              locale: document.locale || null,
+              message: `Published document "${document.id}" links to unpublished document "${match[1]}".`,
+              expected: "Links from published pages should target published pages.",
+              suggestion: `Publish "${match[1]}" or remove the link in "${document.id}".`,
+            }),
+          );
+        }
+      }
+    }
+
+    // Offline-safe external link syntax check (live HTTP checks omitted for determinism)
+    const prose = markdownWithoutFencedCode(document.body);
+    for (const match of prose.matchAll(/\]\((https?:\/\/[^\s)]*)\)/g)) {
+      const rawUrl = match[1];
+      let valid = true;
+      try {
+        const parsed = new URL(rawUrl);
+        if (!parsed.hostname || !parsed.hostname.includes(".")) valid = false;
+      } catch {
+        valid = false;
+      }
+      if (!valid) {
+        issues.push(
+          createValidationIssue({
+            code: "invalid-external-link",
+            severity: "warning",
+            file: document.sourcePath,
+            line: lineOf(document.raw, rawUrl),
+            locale: document.locale || null,
+            message: `Malformed external URL in "${document.id}": ${rawUrl}`,
+            expected: "Valid absolute http(s) URL with a domain.",
+            suggestion: "Fix the URL syntax or convert it to a doc: internal link.",
+          }),
+        );
+      }
     }
   }
 

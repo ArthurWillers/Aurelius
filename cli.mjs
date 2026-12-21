@@ -2,7 +2,7 @@
 
 import { writeSync } from "node:fs";
 import path from "node:path";
-import { initializeDocumentation, issueFromError, syncI18n } from "./core/build.mjs";
+import { backlinksForDocument, initializeDocumentation, issueFromError, syncI18n } from "./core/build.mjs";
 import { buildDocumentation, resolveCurrentVersionSite } from "./core/versioning.mjs";
 import { developDocumentation } from "./core/dev.mjs";
 import { initializeVisual, listVisualTypes } from "./core/scaffold.mjs";
@@ -19,7 +19,8 @@ function usage() {
       "",
       "Commands:",
       "  aurelius init <pasta> [--title <titulo>] [--logo <marca.svg|marca.png|marca.jpeg|marca.jpg>]",
-      "  aurelius check --site <pasta> [--json]",
+      "  aurelius check --site <pasta> [--json] [--strict]",
+      "  aurelius backlinks <docId> --site <pasta> [--json]",
       "  aurelius build --site <pasta>",
       "  aurelius dev --site <pasta> [--port 4173]",
       "  aurelius i18n sync --site <pasta> [--doc <id>] [--locale <locale>]",
@@ -37,13 +38,32 @@ const command = process.argv[2];
 const legacyBuild = command === "--site" || command === "--check";
 const visualCommand = process.argv[3];
 const jsonOutput = process.argv.includes("--json");
+const strictMode = process.argv.includes("--strict");
 const isJsonCheck = command === "check" && jsonOutput;
 
 async function runCheckCommand() {
-  const report = await buildDocumentation({ site: optionValue("--site"), checkOnly: true, json: jsonOutput });
+  const report = await buildDocumentation({ site: optionValue("--site"), checkOnly: true, json: jsonOutput, strict: strictMode });
   if (jsonOutput && report) {
     writeSync(1, JSON.stringify(report, null, 2) + "\n");
     if (!report.ok) process.exitCode = 1;
+  }
+}
+
+async function runBacklinksCommand() {
+  const targetId = process.argv[3];
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const result = await backlinksForDocument({ siteArgument: site, targetId });
+  if (jsonOutput) {
+    writeSync(1, JSON.stringify(result, null, 2) + "\n");
+    return;
+  }
+  if (!result.referencedBy.length) {
+    console.log(`No backlinks found for "${targetId}".`);
+    return;
+  }
+  console.log(`Backlinks for "${targetId}" (${result.referencedBy.length}):`);
+  for (const ref of result.referencedBy) {
+    console.log(`  - [${ref.kind}] ${ref.id} (${ref.sourcePath}) — ${ref.title}`);
   }
 }
 
@@ -96,7 +116,9 @@ const action =
       ? runVisualCommand()
       : command === "check"
         ? runCheckCommand()
-        : command === "build"
+        : command === "backlinks"
+          ? runBacklinksCommand()
+          : command === "build"
           ? buildDocumentation({ site: optionValue("--site") })
           : command === "dev"
             ? developDocumentation()

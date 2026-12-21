@@ -98,6 +98,17 @@ export function validateRawConfig(config) {
       }
     }
   }
+  if (config.check !== undefined) {
+    if (!isRecord(config.check)) throw new Error("Invalid config: `check` must be an object.");
+    if (config.check.severity !== undefined) {
+      if (!isRecord(config.check.severity)) throw new Error("Invalid config: `check.severity` must be an object.");
+      for (const [rule, level] of Object.entries(config.check.severity)) {
+        if (!["error", "warning", "off"].includes(level)) {
+          throw new Error("Invalid config: `check.severity." + rule + "` must be 'error', 'warning', or 'off'.");
+        }
+      }
+    }
+  }
   return config;
 }
 
