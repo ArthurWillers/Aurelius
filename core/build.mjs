@@ -65,6 +65,7 @@ import { analyzeTokenCost, estimateTokens, formatTokenReport } from "./tokens.mj
 import { buildSearchIndex } from "./search-index.mjs";
 import { evaluateView, readViews, renderViewHtml, renderViewMarkdown, resolveLiveRef } from "./views.mjs";
 import { runHooks } from "./hooks.mjs";
+import { buildTreeMap } from "./tree-map.mjs";
 
 const frameworkRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
@@ -2492,6 +2493,7 @@ function renderManifestJson(config, versionNavigation = null) {
           graph: "api/graph.json",
           search: "api/search.json",
           searchIndex: "api/search-index.json",
+          tree: "api/tree.json",
           documents: "api/documents/{id}.json",
           diagrams: "api/diagrams/{id}.json",
           humanOverview: "llms.txt",
@@ -3168,6 +3170,20 @@ async function build({
     await writeOutput(
       path.posix.join("api", "graph.json"),
       JSON.stringify(graph, null, 2) + "\n",
+      targetDir,
+    );
+    await writeOutput(
+      path.posix.join("api", "tree.json"),
+      JSON.stringify(
+        buildTreeMap({
+          documents: targetDocs,
+          config: targetConfig,
+          locale: targetConfig.language,
+          version: versionNavigation?.current?.id || null,
+        }),
+        null,
+        2,
+      ) + "\n",
       targetDir,
     );
     await writeOutput(

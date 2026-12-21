@@ -5,6 +5,7 @@ import { buildSearchIndex, lookupSearchIndex, normalizeQueryTerm } from "./searc
 import { estimateTokens, CHARS_PER_TOKEN } from "./tokens.mjs";
 import { resolvePageTypes } from "./schema-types.mjs";
 import { stripAudienceBlocks } from "./content.mjs";
+import { buildTreeMap } from "./tree-map.mjs";
 
 const READ_ONLY_ANNOTATIONS = Object.freeze({
   readOnlyHint: true,
@@ -102,33 +103,12 @@ function truncateWithHint(payload, maxTokens, hint) {
 
 export async function queryTree({ siteRoot, locale = null, responseFormat = "concise", maxTokens = null }) {
   const snap = await loadSiteSnapshot({ siteArgument: siteRoot, locale });
-  const nodes = snap.documents.map((doc) => {
-    const pageTokens = estimateTokens(stripAudienceBlocks(doc.body || "", "agent"));
-    const node = {
-      id: doc.id,
-      title: doc.title,
-      type: doc.type,
-      status: doc.status,
-      estimatedTokens: pageTokens,
-      is_fallback: Boolean(doc.fallback),
-      ...(responseFormat === "detailed" ? { description: doc.description, tags: doc.tags, sourcePath: doc.sourcePath } : {}),
-      sections: (doc.sections || []).map((section) => ({
-        id: section.id,
-        title: section.title,
-        level: section.level,
-        estimatedTokens: estimateTokens(stripAudienceBlocks(section.markdown || section.text || "", "agent")),
-      })),
-    };
-    return node;
-  });
-  const totalTokens = nodes.reduce((sum, node) => sum + node.estimatedTokens, 0);
-  const result = {
-    siteTitle: snap.config.siteTitle,
+  const result = buildTreeMap({
+    documents: snap.documents,
+    config: snap.config,
     locale: snap.locale,
-    documentCount: nodes.length,
-    totalEstimatedTokens: totalTokens,
-    nodes,
-  };
+    detailed: responseFormat === "detailed",
+  });
   return truncateWithHint(result, maxTokens, "Use response_format='concise' or read a single document via aurelius_read.");
 }
 

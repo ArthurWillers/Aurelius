@@ -43,8 +43,10 @@ test("UI changes do not regress token totals, llms.txt, or Markdown exports", ()
   assert.equal(checkJson.status, 0, checkJson.stderr || checkJson.stdout);
   const payload = JSON.parse(checkJson.stdout);
   assert.equal(payload.ok, true);
-  assert.equal(payload.tokens.totals.siteBytes, 52376);
-  assert.equal(payload.tokens.totals.siteEstimatedTokens, 13036);
+  assert.equal(payload.tokens.totals.documentsBytes, 46583);
+  assert.equal(payload.tokens.totals.documentsEstimatedTokens, 11602);
+  // manifest.json includes api/tree.json (+29 bytes added in Prompt 05)
+  assert.equal(payload.tokens.totals.siteBytes, 52405);
 
   const biCheck = runCli("check", "--site", bilingualExample, "--json");
   const biPayload = JSON.parse(biCheck.stdout);
