@@ -16,6 +16,7 @@ import {
   documentUsesDiagram,
   extractPreamble,
   extractSections,
+  parseHeadingTextAndId,
   parseMarkdown,
   plainHeading,
   safeAssetPath,
@@ -333,8 +334,8 @@ export async function initializeDocumentation(targetArgument) {
   if (detectedLogo) console.log("Detected logo: " + detectedLogo);
 }
 
-async function readDocuments() {
-  const files = await collectFiles(contentDirectory, ".md");
+async function readDocuments(targetDirectory = contentDirectory, options = {}) {
+  const files = await collectFiles(targetDirectory, ".md");
   const documents = [];
 
   for (const file of files) {
@@ -364,9 +365,14 @@ async function readDocuments() {
       tags: frontmatter.tags,
       related: frontmatter.related,
       sourceRefs: frontmatter.source_refs,
+      aliases: frontmatter.aliases || [],
+      synonyms: frontmatter.synonyms || [],
+      i18n: frontmatter.i18n || null,
+      draft: Boolean(frontmatter.draft),
       authors: listValue(frontmatter.authors),
       updated: frontmatter.updated || null,
       diagram: frontmatter.diagram || null,
+      ...(options.locale ? { locale: options.locale, sourceLocale: options.sourceLocale || options.locale } : {}),
       preamble: extractPreamble(parsed.body),
       body: parsed.body,
       raw,
@@ -378,6 +384,47 @@ async function readDocuments() {
   }
 
   return documents;
+}
+
+async function readBilingualDocuments(config) {
+  const defaultLocale = config.i18n.defaultLocale;
+  const documentsByLocale = new Map();
+  for (const locale of config.i18n.locales) {
+    const localeDir = path.join(contentDirectory, locale);
+    let docs = [];
+    try {
+      docs = await readDocuments(localeDir, { locale, sourceLocale: defaultLocale });
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+    documentsByLocale.set(locale, docs);
+  }
+
+  const defaultDocs = documentsByLocale.get(defaultLocale) || [];
+  const effectiveByLocale = new Map();
+  effectiveByLocale.set(defaultLocale, defaultDocs.map((doc) => ({ ...doc, fallback: false })));
+
+  for (const locale of config.i18n.locales) {
+    if (locale === defaultLocale) continue;
+    const translated = documentsByLocale.get(locale) || [];
+    const byId = new Map(translated.map((doc) => [doc.id, { ...doc, fallback: false }]));
+    const effective = [...translated.map((doc) => ({ ...doc, fallback: false }))];
+    for (const sourceDoc of defaultDocs) {
+      if (sourceDoc.i18n === "source-only") continue;
+      if (!byId.has(sourceDoc.id)) {
+        effective.push({
+          ...sourceDoc,
+          locale,
+          sourceLocale: defaultLocale,
+          fallback: true,
+          fallbackFrom: defaultLocale,
+        });
+      }
+    }
+    effectiveByLocale.set(locale, effective);
+  }
+
+  return { documentsByLocale, effectiveByLocale };
 }
 
 function canvasTextContent(value, fallback) {
@@ -1725,14 +1772,15 @@ function renderMarkdown(document, context) {
       closeParagraph();
       closeList();
       const level = heading[1].length;
-      const id = nextHeadingSlug(plainHeading(heading[2]));
+      const { text: headingText, explicitId } = parseHeadingTextAndId(heading[2]);
+      const id = explicitId || nextHeadingSlug(plainHeading(headingText));
       result.push(
         "<h" +
           level +
           ' id="' +
           escapeAttribute(id) +
           '">' +
-          renderInline(heading[2], document, context.documentMap) +
+          renderInline(headingText, document, context.documentMap) +
           "</h" +
           level +
           ">",
@@ -2138,6 +2186,15 @@ function renderHtmlDocument(document, documents, config, context) {
     "</header>",
     '<div class="article-grid">',
     '<div class="prose">',
+    document.fallback
+      ? '<p class="notice fallback-notice" role="status">' +
+        escapeHtml(
+          copy.fallbackNotice
+            .replace("{locale}", document.locale)
+            .replace("{source}", document.fallbackFrom || config.i18n?.defaultLocale || ""),
+        ) +
+        "</p>"
+      : "",
     document.id === "home"
       ? '<p class="notice">' + escapeHtml(copy.siteProjection) + '</p>'
       : "",
@@ -2354,15 +2411,32 @@ function renderLlmsFull(config, documents, context) {
 const awaitReadPlaceholder = "__SITE_CSS__";
 const siteJsPlaceholder = "__SITE_JS__";
 
-async function writeOutput(relativeFile, content) {
-  const file = path.join(outputDirectory, relativeFile);
+function renderRedirectHtml(targetHref, title) {
+  return [
+    "<!DOCTYPE html>",
+    "<html>",
+    "<head>",
+    '<meta charset="UTF-8">',
+    '<meta http-equiv="refresh" content="0; url=' + escapeAttribute(targetHref) + '">',
+    '<link rel="canonical" href="' + escapeAttribute(targetHref) + '">',
+    "<title>" + escapeHtml(title) + "</title>",
+    "</head>",
+    "<body>",
+    '<p><a href="' + escapeAttribute(targetHref) + '">' + escapeHtml(title) + "</a></p>",
+    "</body>",
+    "</html>",
+  ].join("\n");
+}
+
+async function writeOutput(relativeFile, content, baseDirectory = outputDirectory) {
+  const file = path.join(baseDirectory, relativeFile);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, content, "utf8");
 }
 
-async function copyPublicAssets() {
+async function copyPublicAssets(baseDirectory = outputDirectory) {
   try {
-    await cp(path.join(siteRoot, "assets"), path.join(outputDirectory, "assets"), {
+    await cp(path.join(siteRoot, "assets"), path.join(baseDirectory, "assets"), {
       recursive: true,
       force: true,
     });
@@ -2372,8 +2446,8 @@ async function copyPublicAssets() {
   }
 }
 
-async function copyMermaidRuntime() {
-  const target = path.join(outputDirectory, "assets", "aurelius", "mermaid.min.js");
+async function copyMermaidRuntime(baseDirectory = outputDirectory) {
+  const target = path.join(baseDirectory, "assets", "aurelius", "mermaid.min.js");
   await mkdir(path.dirname(target), { recursive: true });
   await cp(mermaidBrowserBundle, target, { force: true });
 }
@@ -2503,8 +2577,11 @@ async function build({
   outputDirectory = path.resolve(siteRoot, config.outputDirectory || "dist");
   await assertSafeOutputDirectory(runtimeDirectory);
 
+  const bilingualData = config.i18n ? await readBilingualDocuments(config) : null;
   const [documents, diagrams, siteCss, rawSiteJs, diagramCss, mermaidJs, editorialMermaidJs, geometryJs, viewportJs] = await Promise.all([
-    readDocuments(),
+    bilingualData
+      ? Promise.resolve(bilingualData.effectiveByLocale.get(config.i18n.defaultLocale) || [])
+      : readDocuments(),
     readDiagrams(),
     readFile(path.join(runtimeDirectory, "site.css"), "utf8"),
     readFile(path.join(runtimeDirectory, "site.js"), "utf8"),
@@ -2589,232 +2666,270 @@ async function build({
 
   await rm(outputDirectory, { recursive: true, force: true });
   await mkdir(outputDirectory, { recursive: true });
-  await copyPublicAssets();
-  if (diagrams.some((diagram) => diagram._mermaid)) await copyMermaidRuntime();
 
-  const documentMap = new Map(
-    documents.map((document) => [document.id, document]),
-  );
-  const diagramMap = new Map(diagrams.map((diagram) => [diagram.id, diagram]));
-  const context = {
-    documentMap,
-    diagramMap,
-    colors: config.colors,
-    config,
-    logoDataUrl,
-    versionNavigation,
-    mermaidJs: editorialMermaidJs + "\n" + mermaidJs,
-  };
+  const emitArtifacts = async (targetDocs, targetConfig, targetDir) => {
+    await mkdir(targetDir, { recursive: true });
+    await copyPublicAssets(targetDir);
+    if (diagrams.some((diagram) => diagram._mermaid)) await copyMermaidRuntime(targetDir);
 
-  for (const document of documents) {
-    const html = replacePlaceholders(
-      renderHtmlDocument(document, documents, config, context),
-      siteCss,
-      siteJs,
+    const documentMap = new Map(
+      targetDocs.map((document) => [document.id, document]),
     );
-    await writeOutput(documentOutputPath(document), html);
-  }
+    const diagramMap = new Map(diagrams.map((diagram) => [diagram.id, diagram]));
+    const context = {
+      documentMap,
+      diagramMap,
+      colors: targetConfig.colors,
+      config: targetConfig,
+      logoDataUrl,
+      versionNavigation,
+      mermaidJs: editorialMermaidJs + "\n" + mermaidJs,
+      bilingualData,
+    };
 
-  for (const diagram of diagrams) {
-    const sourceDocument = documents.find((document) => documentUsesDiagram(document, diagram.id));
-    if (!sourceDocument) {
-      throw new Error("Diagrama sem página de origem: " + diagram.id);
+    for (const document of targetDocs) {
+      const html = replacePlaceholders(
+        renderHtmlDocument(document, targetDocs, targetConfig, context),
+        siteCss,
+        siteJs,
+      );
+      await writeOutput(documentOutputPath(document), html, targetDir);
     }
 
-    const diagramOutput = path.posix.join("diagrams", diagram.id + ".html");
-    const returnHref = relativeOutputHref(
-      diagramOutput,
-      documentOutputPath(sourceDocument),
-    );
-
-    if (diagram._mermaid) {
-      await writeOutput(
-        diagramOutput,
-        renderStandaloneMermaid(
-          diagram,
-          diagramCss,
-          siteJs,
-          context.mermaidJs,
-          logoDataUrl,
-          returnHref,
-          sourceDocument.title,
-          config,
-        ),
-      );
-      continue;
-    }
-
-    if (diagram._html) {
-      await writeOutput(
-        diagramOutput,
-        renderStandaloneHtmlArtifact(
-          diagram,
-          siteCss,
-          siteJs,
-          logoDataUrl,
-          returnHref,
-          sourceDocument.title,
-          config,
-        ),
-      );
-      continue;
-    }
-
-    if (diagram.kind !== "canvas") {
-      await writeOutput(
-        diagramOutput,
-        renderStandaloneDiagram(
-          diagram,
-          config.colors,
-          diagramCss,
-          siteJs,
-          logoDataUrl,
-          returnHref,
-          sourceDocument.title,
-          config,
-        ),
-      );
-      // Authored SVG is isolated as a data image and exposed through Copy SVG;
-      // only SVG generated by Aurelius itself is emitted as a public file.
-      if (!diagram._svg) {
-        await writeOutput(
-          path.posix.join("diagrams", diagram.id + ".svg"),
-          renderDiagramSvg(diagram, config.colors, config),
-        );
+    for (const diagram of diagrams) {
+      const sourceDocument = targetDocs.find((document) => documentUsesDiagram(document, diagram.id));
+      if (!sourceDocument) {
+        throw new Error("Diagrama sem página de origem: " + diagram.id);
       }
-      continue;
-    }
 
-    if (diagram.kind === "canvas") {
-      await writeOutput(
+      const diagramOutput = path.posix.join("diagrams", diagram.id + ".html");
+      const returnHref = relativeOutputHref(
         diagramOutput,
-        renderStandaloneCanvas(
-          diagram,
-          config.colors,
-          siteCss,
-          siteJs,
-          logoDataUrl,
-          returnHref,
-          sourceDocument.title,
-          config,
-        ),
+        documentOutputPath(sourceDocument),
       );
-      continue;
+
+      if (diagram._mermaid) {
+        await writeOutput(
+          diagramOutput,
+          renderStandaloneMermaid(
+            diagram,
+            diagramCss,
+            siteJs,
+            context.mermaidJs,
+            logoDataUrl,
+            returnHref,
+            sourceDocument.title,
+            targetConfig,
+          ),
+          targetDir,
+        );
+        continue;
+      }
+
+      if (diagram._html) {
+        await writeOutput(
+          diagramOutput,
+          renderStandaloneHtmlArtifact(
+            diagram,
+            siteCss,
+            siteJs,
+            logoDataUrl,
+            returnHref,
+            sourceDocument.title,
+            targetConfig,
+          ),
+          targetDir,
+        );
+        continue;
+      }
+
+      if (diagram.kind !== "canvas") {
+        await writeOutput(
+          diagramOutput,
+          renderStandaloneDiagram(
+            diagram,
+            targetConfig.colors,
+            diagramCss,
+            siteJs,
+            logoDataUrl,
+            returnHref,
+            sourceDocument.title,
+            targetConfig,
+          ),
+          targetDir,
+        );
+        if (!diagram._svg) {
+          await writeOutput(
+            path.posix.join("diagrams", diagram.id + ".svg"),
+            renderDiagramSvg(diagram, targetConfig.colors, targetConfig),
+            targetDir,
+          );
+        }
+        continue;
+      }
+
+      if (diagram.kind === "canvas") {
+        await writeOutput(
+          diagramOutput,
+          renderStandaloneCanvas(
+            diagram,
+            targetConfig.colors,
+            siteCss,
+            siteJs,
+            logoDataUrl,
+            returnHref,
+            sourceDocument.title,
+            targetConfig,
+          ),
+          targetDir,
+        );
+        continue;
+      }
+
+      throw new Error(
+        "Tipo de diagrama ainda não suportado pelo tema: " + diagram.kind,
+      );
     }
 
-    throw new Error(
-      "Tipo de diagrama ainda não suportado pelo tema: " + diagram.kind,
-    );
-  }
+    const publicDocuments = targetDocs.map(publicDocumentProjection);
+    const graph = graphProjection(publicDocuments);
+    const search = targetDocs.map((document) => searchProjection(document, diagrams));
 
-  const publicDocuments = documents.map(publicDocumentProjection);
-  const graph = graphProjection(publicDocuments);
-  const search = documents.map((document) => searchProjection(document, diagrams));
-
-  await writeOutput(
-    path.posix.join("api", "index.json"),
-    JSON.stringify(
-      {
-        apiVersion: 1,
-        framework: config.framework || { name: "Aurelius" },
-        title: config.siteTitle,
-        description: config.siteDescription,
-        generatedAt: new Date().toISOString(),
-        capabilities: [
-          "human-html",
-          "markdown-export",
-          "structured-api",
-          "knowledge-graph",
-          "declarative-mermaid",
-          "authored-html-visuals",
-        ],
-        documents: publicDocuments,
-        diagrams: diagrams.map(indexDiagramProjection),
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-  await writeOutput(
-    path.posix.join("api", "manifest.json"),
-    renderManifestJson(config, versionNavigation),
-  );
-  if (versionNavigation) {
-    const catalogPath = path.posix.join(
-      versionNavigation.current.path || ".",
-      "api/versions.json",
-    );
     await writeOutput(
-      path.posix.join("api", "versions.json"),
-      JSON.stringify({
-        apiVersion: 1,
-        current: versionNavigation.current.id,
-        versions: versionNavigation.versions.map((version) => ({
-          id: version.id,
-          label: version.label,
-          current: version.id === versionNavigation.current.id,
-          href: relativeOutputHref(
-            catalogPath,
-            path.posix.join(version.path || ".", "index.html"),
-          ),
-        })),
-      }, null, 2) + "\n",
-    );
-  }
-  await writeOutput(
-    path.posix.join("api", "graph.json"),
-    JSON.stringify(graph, null, 2) + "\n",
-  );
-  await writeOutput(
-    path.posix.join("api", "search.json"),
-    JSON.stringify(search, null, 2) + "\n",
-  );
-  await writeOutput(
-    path.posix.join("api", "search-index.json"),
-    JSON.stringify(buildSearchIndex(documents)) + "\n",
-  );
-
-  for (const document of documents) {
-    const visualReferences = visualReferencesForDocument(document, diagrams);
-    await writeOutput(
-      path.posix.join("api", "documents", document.id + ".json"),
+      path.posix.join("api", "index.json"),
       JSON.stringify(
         {
-          ...document,
-          raw: undefined,
-          html: undefined,
-          visuals: visualReferences,
           apiVersion: 1,
+          framework: targetConfig.framework || { name: "Aurelius" },
+          ...(targetConfig.i18n ? { locale: targetConfig.language } : {}),
+          title: targetConfig.siteTitle,
+          description: targetConfig.siteDescription,
+          generatedAt: new Date().toISOString(),
+          capabilities: [
+            "human-html",
+            "markdown-export",
+            "structured-api",
+            "knowledge-graph",
+            "declarative-mermaid",
+            "authored-html-visuals",
+          ],
+          documents: publicDocuments,
+          diagrams: diagrams.map(indexDiagramProjection),
         },
         null,
         2,
       ) + "\n",
+      targetDir,
     );
-  }
-
-  for (const diagram of diagrams) {
     await writeOutput(
-      path.posix.join("api", "diagrams", diagram.id + ".json"),
-      JSON.stringify(apiDiagramProjection(diagram), null, 2) + "\n",
+      path.posix.join("api", "manifest.json"),
+      renderManifestJson(targetConfig, versionNavigation),
+      targetDir,
     );
-  }
-
-  await writeOutput("llms.txt", renderLlmsIndex(config, documents, diagrams));
-  await writeOutput("llms-full.txt", renderLlmsFull(config, documents, context));
-  await writeOutput(
-    path.posix.join("api", "schema", "document.schema.json"),
-    JSON.stringify(documentSchema(), null, 2) + "\n",
-  );
-  await writeOutput(
-    path.posix.join("api", "schema", "diagram.schema.json"),
-    JSON.stringify(diagramSchema(), null, 2) + "\n",
-  );
-
-  for (const document of documents) {
+    if (versionNavigation) {
+      const catalogPath = path.posix.join(
+        versionNavigation.current.path || ".",
+        "api/versions.json",
+      );
+      await writeOutput(
+        path.posix.join("api", "versions.json"),
+        JSON.stringify({
+          apiVersion: 1,
+          current: versionNavigation.current.id,
+          versions: versionNavigation.versions.map((version) => ({
+            id: version.id,
+            label: version.label,
+            current: version.id === versionNavigation.current.id,
+            href: relativeOutputHref(
+              catalogPath,
+              path.posix.join(version.path || ".", "index.html"),
+            ),
+          })),
+        }, null, 2) + "\n",
+        targetDir,
+      );
+    }
     await writeOutput(
-      path.posix.join("markdown", document.id + ".md"),
-      markdownForCopy(document, context),
+      path.posix.join("api", "graph.json"),
+      JSON.stringify(graph, null, 2) + "\n",
+      targetDir,
     );
+    await writeOutput(
+      path.posix.join("api", "search.json"),
+      JSON.stringify(search, null, 2) + "\n",
+      targetDir,
+    );
+    await writeOutput(
+      path.posix.join("api", "search-index.json"),
+      JSON.stringify(buildSearchIndex(targetDocs)) + "\n",
+      targetDir,
+    );
+
+    for (const document of targetDocs) {
+      const visualReferences = visualReferencesForDocument(document, diagrams);
+      await writeOutput(
+        path.posix.join("api", "documents", document.id + ".json"),
+        JSON.stringify(
+          {
+            ...document,
+            raw: undefined,
+            html: undefined,
+            visuals: visualReferences,
+            apiVersion: 1,
+          },
+          null,
+          2,
+        ) + "\n",
+        targetDir,
+      );
+    }
+
+    for (const diagram of diagrams) {
+      await writeOutput(
+        path.posix.join("api", "diagrams", diagram.id + ".json"),
+        JSON.stringify(apiDiagramProjection(diagram), null, 2) + "\n",
+        targetDir,
+      );
+    }
+
+    await writeOutput("llms.txt", renderLlmsIndex(targetConfig, targetDocs, diagrams), targetDir);
+    await writeOutput("llms-full.txt", renderLlmsFull(targetConfig, targetDocs, context), targetDir);
+    await writeOutput(
+      path.posix.join("api", "schema", "document.schema.json"),
+      JSON.stringify(documentSchema(), null, 2) + "\n",
+      targetDir,
+    );
+    await writeOutput(
+      path.posix.join("api", "schema", "diagram.schema.json"),
+      JSON.stringify(diagramSchema(), null, 2) + "\n",
+      targetDir,
+    );
+
+    for (const document of targetDocs) {
+      await writeOutput(
+        path.posix.join("markdown", document.id + ".md"),
+        markdownForCopy(document, context),
+        targetDir,
+      );
+    }
+  };
+
+  if (bilingualData) {
+    const defaultLocale = config.i18n.defaultLocale;
+    for (const locale of config.i18n.locales) {
+      const localeDocs = bilingualData.effectiveByLocale.get(locale) || [];
+      const localeConfig = { ...config, language: locale };
+      await emitArtifacts(localeDocs, localeConfig, path.join(outputDirectory, locale));
+    }
+    // Root redirects preserve unprefixed legacy URLs without 404.
+    const defaultDocs = bilingualData.effectiveByLocale.get(defaultLocale) || [];
+    for (const doc of defaultDocs) {
+      const docOut = documentOutputPath(doc);
+      const targetHref = relativeOutputHref(docOut, path.posix.join(defaultLocale, docOut));
+      await writeOutput(docOut, renderRedirectHtml(targetHref, doc.title));
+    }
+  } else {
+    await emitArtifacts(documents, config, outputDirectory);
   }
 
   console.log(

@@ -87,7 +87,34 @@ export function validateRawConfig(config) {
   if (config.versioning !== undefined) {
     validateVersioningConfig(config.versioning);
   }
+  if (config.i18n !== undefined) {
+    validateI18nConfig(config.i18n);
+  }
   return config;
+}
+
+export function validateI18nConfig(i18n) {
+  if (!isRecord(i18n)) throw new Error("Invalid config: `i18n` must be an object.");
+  assertString(i18n.defaultLocale, "i18n.defaultLocale");
+  if (!Array.isArray(i18n.locales) || i18n.locales.length < 2) {
+    throw new Error("Invalid config: `i18n.locales` must list at least two locales.");
+  }
+  const seen = new Set();
+  for (const [index, locale] of i18n.locales.entries()) {
+    assertString(locale, "i18n.locales[" + index + "]");
+    if (seen.has(locale)) throw new Error("Invalid config: duplicate locale `" + locale + "`.");
+    seen.add(locale);
+  }
+  if (!seen.has(i18n.defaultLocale)) {
+    throw new Error("Invalid config: `i18n.defaultLocale` must be listed in `i18n.locales`.");
+  }
+  if (i18n.labels !== undefined) {
+    if (!isRecord(i18n.labels)) throw new Error("Invalid config: `i18n.labels` must be an object.");
+    for (const [locale, label] of Object.entries(i18n.labels)) {
+      assertString(label, "i18n.labels." + locale);
+    }
+  }
+  return i18n;
 }
 
 export function validateVersioningConfig(versioning) {
@@ -199,6 +226,13 @@ export function normalizedConfig(config) {
   normalized.repository = config.repository && typeof config.repository === "object" && typeof config.repository.url === "string"
     ? { url: config.repository.url }
     : null;
+  normalized.i18n = config.i18n
+    ? {
+        defaultLocale: config.i18n.defaultLocale,
+        locales: [...config.i18n.locales],
+        labels: config.i18n.labels ? { ...config.i18n.labels } : {},
+      }
+    : null;
   return normalized;
 }
 
@@ -229,6 +263,9 @@ export function messages(config) {
         mermaidLoading: "Rendering declarative diagram…", mermaidError: "Could not render this diagram.",
         mermaidSourceError: "Could not read the Mermaid source.", svgSourceError: "Could not read the SVG.", htmlSourceError: "Could not read the HTML.",
         canvasMap: "CANVAS · NAVIGABLE MAP",
+        fallbackNotice: "This page is not yet translated into {locale}. Showing the {source} version.",
+        untranslatedBadge: "fallback",
+        languageSwitcher: "Language",
       }
     : {
         home: "Início", primaryNavigation: "Navegação principal", search: "Buscar", searchPlaceholder: "Buscar…",
@@ -254,5 +291,8 @@ export function messages(config) {
         mermaidLoading: "Renderizando diagrama declarativo…", mermaidError: "Não foi possível renderizar este diagrama.",
         mermaidSourceError: "Não foi possível ler a fonte Mermaid.", svgSourceError: "Não foi possível ler o SVG.", htmlSourceError: "Não foi possível ler o HTML.",
         canvasMap: "CANVAS · MAPA NAVEGÁVEL",
+        fallbackNotice: "Esta página ainda não foi traduzida para {locale}. Exibindo a versão em {source}.",
+        untranslatedBadge: "fallback",
+        languageSwitcher: "Idioma",
       };
 }

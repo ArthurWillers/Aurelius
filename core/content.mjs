@@ -11,7 +11,8 @@ export function parseMarkdown(raw, file) {
     const key = line.slice(0, separator).trim();
     frontmatter[key] = line.slice(separator + 1).trim().replace(/^["']|["']$/g, "");
   }
-  for (const key of ["tags", "related", "source_refs"]) frontmatter[key] = listValue(frontmatter[key]);
+  for (const key of ["tags", "related", "source_refs", "aliases", "synonyms"]) frontmatter[key] = listValue(frontmatter[key]);
+  frontmatter.draft = String(frontmatter.draft || "").toLowerCase() === "true";
   return { frontmatter, body: raw.slice(match[0].length).trim() };
 }
 
@@ -25,8 +26,15 @@ export function createHeadingSlugger() {
   };
 }
 
+export function parseHeadingTextAndId(rawHeading) {
+  const match = String(rawHeading || "").match(/^(.*?)\s*\{#([A-Za-z0-9][A-Za-z0-9_-]*)\}\s*$/);
+  if (!match) return { text: String(rawHeading || "").trim(), explicitId: null };
+  return { text: match[1].trim(), explicitId: match[2] };
+}
+
 export function plainHeading(value) {
-  return String(value)
+  const { text } = parseHeadingTextAndId(value);
+  return String(text)
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
@@ -84,14 +92,16 @@ export function extractSections(markdown, options = {}) {
     if (heading) {
       flushActive();
       const level = heading[1].length;
-      const title = plainHeading(heading[2]);
-      const id = nextSlug(title);
+      const { text: headingText, explicitId } = parseHeadingTextAndId(heading[2]);
+      const title = plainHeading(headingText);
+      const id = explicitId || nextSlug(title);
       while (headingStack.length && headingStack[headingStack.length - 1].level >= level) {
         headingStack.pop();
       }
       headingStack.push({ level, title });
       active = {
         id,
+        explicitId,
         level,
         title,
         text: "",
