@@ -135,12 +135,18 @@ export async function querySearch({ siteRoot, query, locale = null, limit = 10, 
         const sectionTokens = section
           ? estimateTokens(stripAudienceBlocks(section.markdown || section.text || "", "agent"))
           : pageTokens;
+        const sectionText = section
+          ? stripAudienceBlocks(section.markdown || section.text || "", "agent").replace(/\s+/g, " ").trim()
+          : stripAudienceBlocks(doc?.description || "", "agent").trim();
+        const snippet = sectionText.slice(0, 140) + (sectionText.length > 140 ? "…" : "");
         agg.set(key, {
           doc: hit.doc,
           title: doc?.title || hit.doc,
+          locale: snap.locale,
           section: hit.section,
           sectionTitle: section?.title || null,
           headingPath: hit.headingPath || null,
+          snippet,
           score: hit.weight,
           sectionEstimatedTokens: sectionTokens,
           pageEstimatedTokens: pageTokens,
@@ -155,11 +161,20 @@ export async function querySearch({ siteRoot, query, locale = null, limit = 10, 
     .sort((a, b) => b.score - a.score || a.doc.localeCompare(b.doc, "en"))
     .slice(0, Math.max(1, Math.min(50, Number(limit) || 10)));
 
+  const suggestions = results.length === 0
+    ? {
+        hint: "No exact match. Inspect aurelius_tree or llms.txt to browse available pages, or try a glossary alias.",
+        aliases: Object.keys(snap.config.glossary || {}).slice(0, 10),
+      }
+    : undefined;
+
   return {
     query,
     locale: snap.locale,
+    ranking: "weighted inverted index (title=8, tag/alias=6, heading/glossary=5, description=4, preamble=2, body=1) * search_boost",
     resultCount: results.length,
     results,
+    ...(suggestions ? { suggestions } : {}),
   };
 }
 

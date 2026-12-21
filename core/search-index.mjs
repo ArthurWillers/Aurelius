@@ -193,7 +193,10 @@ export function buildSearchIndex(documents, options = {}) {
         const sectionTextNorm = stripDiacriticsLower((section.title || "") + " " + sectionBody);
         for (const [canonical, def] of Object.entries(glossary)) {
           const synonyms = Array.isArray(def) ? def : Array.isArray(def?.synonyms) ? def.synonyms : [];
-          const group = [canonical, ...synonyms];
+          const translatedTerms = !Array.isArray(def) && def?.translations && typeof def.translations === "object"
+            ? Object.values(def.translations).filter((v) => typeof v === "string")
+            : [];
+          const group = [canonical, ...synonyms, ...translatedTerms];
           const groupNorm = group.map(stripDiacriticsLower).filter(Boolean);
           if (groupNorm.some((term) => sectionTextNorm.includes(term))) {
             addWeightedTerms(
