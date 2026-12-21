@@ -374,6 +374,7 @@ async function readDocuments(targetDirectory = contentDirectory, options = {}) {
       draft: Boolean(frontmatter.draft),
       searchExclude: Boolean(frontmatter.search_exclude),
       searchBoost: frontmatter.search_boost || 1,
+      frontmatter,
       authors: listValue(frontmatter.authors),
       updated: frontmatter.updated || null,
       diagram: frontmatter.diagram || null,

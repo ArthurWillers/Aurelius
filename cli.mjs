@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 
 import { writeSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { backlinksForDocument, initializeDocumentation, issueFromError, syncI18n } from "./core/build.mjs";
+import { resolvePageTypes, scaffoldPageFromSchema } from "./core/schema-types.mjs";
+import { normalizedConfig } from "./core/config.mjs";
 import { buildDocumentation, resolveCurrentVersionSite } from "./core/versioning.mjs";
 import { developDocumentation } from "./core/dev.mjs";
 import { initializeVisual, listVisualTypes } from "./core/scaffold.mjs";
@@ -19,6 +22,7 @@ function usage() {
       "",
       "Commands:",
       "  aurelius init <pasta> [--title <titulo>] [--logo <marca.svg|marca.png|marca.jpeg|marca.jpg>]",
+      "  aurelius new <type> <id> --site <pasta> [--title <titulo>]",
       "  aurelius check --site <pasta> [--json] [--strict]",
       "  aurelius backlinks <docId> --site <pasta> [--json]",
       "  aurelius build --site <pasta>",
@@ -108,10 +112,30 @@ async function runI18nCommand() {
   );
 }
 
+async function runNewCommand() {
+  const typeName = process.argv[3];
+  const id = process.argv[4];
+  const siteArg = optionValue("--site");
+  if (!typeName || !id || !siteArg) {
+    return Promise.reject(new Error("Usage: aurelius new <type> <id> --site <dir> [--title <title>]"));
+  }
+  const site = await resolveCurrentVersionSite(siteArg);
+  const config = normalizedConfig(JSON.parse(await readFile(path.join(site, "site.config.json"), "utf8")));
+  const pageTypes = resolvePageTypes(config);
+  const content = scaffoldPageFromSchema({ typeName, id, title: optionValue("--title") || id, pageTypes });
+  const targetDir = config.i18n ? path.join(site, "content", config.i18n.defaultLocale) : path.join(site, "content");
+  await mkdir(targetDir, { recursive: true });
+  const outFile = path.join(targetDir, id + ".md");
+  await writeFile(outFile, content, { flag: "wx", encoding: "utf8" });
+  console.log("Created " + path.relative(process.cwd(), outFile));
+}
+
 const action =
   command === "init"
     ? initializeDocumentation(process.argv[3])
-    : command === "i18n"
+    : command === "new"
+      ? runNewCommand()
+      : command === "i18n"
       ? runI18nCommand()
       : command === "visual"
       ? runVisualCommand()
