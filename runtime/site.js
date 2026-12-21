@@ -134,10 +134,12 @@
   if (themeToggle) {
     var syncThemeLabel = function () {
       var isDark = document.documentElement.dataset.theme === "dark";
-      themeToggle.setAttribute("aria-pressed", isDark ? "true" : "false");
-      themeToggle.textContent = isDark
+      var label = isDark
         ? (messages.themeLight || "Light")
         : (messages.themeDark || "Dark");
+      themeToggle.setAttribute("aria-pressed", isDark ? "true" : "false");
+      themeToggle.setAttribute("aria-label", label);
+      themeToggle.setAttribute("title", label);
     };
     syncThemeLabel();
     themeToggle.addEventListener("click", function () {

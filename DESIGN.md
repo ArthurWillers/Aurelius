@@ -5,7 +5,8 @@
 - **Material:** Editorial mineral paper (light) and warm dry graphite (dark).
 - **Depth:** 1px structural rules (`--rule`), no decorative drop shadows on reading cards.
 - **Action color:** Muted sage (`--accent: #84a59d`) for active markers and notices; deep slate (`--link: #284b63` light / `#8ab4d6` dark) for links and focus rings.
-- **Typography:** `Instrument Serif` for display titles, `Inter` for body prose (`max-width: 68ch`, `line-height: 1.68`, left-aligned), `Geist Mono` for labels, metadata, and code.
+- **Typography:** `Inter` for display titles, headings, navigation, and body prose (`max-width: 68ch`, `line-height: 1.7`, left-aligned), `Geist Mono` for code blocks, inline code, and structured metadata.
+- **Layout:** Centered `1440px` shell with sticky top bar, `260px` left sidebar (version/locale selectors, inline search, chevron-collapsible tree with vertical rail and active bar), clean reading column, and `220px` right TOC (`On this page`) with collapsible `Page contract`.
 
 ## Tokens
 

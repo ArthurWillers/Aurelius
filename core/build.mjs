@@ -1899,7 +1899,8 @@ function renderMetadata(document, context) {
 
   return [
     '<section class="meta-panel" aria-label="' + escapeAttribute(copy.metadata) + '">',
-    "<h2>" + escapeHtml(copy.noteContract) + "</h2>",
+    '<details class="meta-details">',
+    "<summary>" + escapeHtml(copy.noteContract) + "</summary>",
     "<dl>",
     "<dt>" + escapeHtml(copy.metadataId) + "</dt><dd><code>" + escapeHtml(document.id) + "</code></dd>",
     "<dt>" + escapeHtml(copy.status) + "</dt><dd>" + escapeHtml(document.status) + "</dd>",
@@ -1916,6 +1917,7 @@ function renderMetadata(document, context) {
     "<dt>" + escapeHtml(copy.relations) + "</dt><dd>" + (related || empty) + "</dd>",
     "<dt>" + escapeHtml(copy.sources) + "</dt><dd>" + (refs || empty) + "</dd>",
     "</dl>",
+    "</details>",
     "</section>",
   ].join("");
 }
@@ -2257,16 +2259,18 @@ function renderNavigation(currentDocument, documents, config, logoDataUrl, versi
       escapeHtml(config.brand.kicker || config.framework?.name || "aurelius") +
       "</span></a>",
     '<nav class="nav" aria-label="' + escapeAttribute(copy.primaryNavigation) + '">' + links + "</nav>",
-    '<div class="masthead-tools">', renderVersionSwitcher(currentDocument, versionNavigation), renderLocaleSwitcher(currentDocument, config, bilingualData),
-    '<button type="button" class="theme-toggle" data-theme-toggle aria-label="' + escapeAttribute(copy.toggleTheme) + '" aria-pressed="false">' + escapeHtml(copy.toggleTheme) + '</button>',
+    '<div class="masthead-tools">',
+    '<button type="button" class="theme-toggle" data-theme-toggle aria-label="' + escapeAttribute(copy.toggleTheme) + '" title="' + escapeAttribute(copy.toggleTheme) + '" aria-pressed="false">' +
+      '<svg class="theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>' +
+      '<svg class="theme-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>' +
+      "</button>",
     visibleRepositoryLink,
-    '<div class="search"><label class="sr-only" for="site-search">' + escapeHtml(copy.search) + '</label><input id="site-search" data-search-input type="search" autocomplete="off" placeholder="' + escapeAttribute(copy.searchPlaceholder) + '" aria-controls="site-search-results" aria-expanded="false"><kbd>⌘ K</kbd><div id="site-search-results" class="search-results" data-search-results role="listbox"></div></div>',
     "</div>",
     "</header>",
   ].join("");
 }
 
-function renderSiteSidebar(currentDocument, documents, config) {
+function renderSiteSidebar(currentDocument, documents, config, versionNavigation = null, bilingualData = null) {
   const copy = messages(config);
   const byId = new Map(documents.map((document) => [document.id, document]));
   const navigationLabel = (document) => {
@@ -2309,7 +2313,20 @@ function renderSiteSidebar(currentDocument, documents, config) {
       (containsCurrent(items) ? " open" : "") + '><summary>' + escapeHtml(section.label) +
       '</summary><div class="nav-children">' + links + "</div></details>" : "";
   }).join("");
-  return '<aside class="site-sidebar"><details class="site-sidebar-drawer" data-nav-drawer open><summary>' +
+  const versionHtml = renderVersionSwitcher(currentDocument, versionNavigation);
+  const localeHtml = renderLocaleSwitcher(currentDocument, config, bilingualData);
+  const controls = versionHtml || localeHtml
+    ? '<div class="sidebar-controls">' + versionHtml + localeHtml + "</div>"
+    : "";
+  const searchHtml = '<div class="search sidebar-search">' +
+    '<svg class="search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>' +
+    '<label class="sr-only" for="site-search">' + escapeHtml(copy.search) + '</label>' +
+    '<input id="site-search" data-search-input type="search" autocomplete="off" placeholder="' + escapeAttribute(copy.searchPlaceholder) + '" aria-controls="site-search-results" aria-expanded="false">' +
+    '<kbd>⌘ K</kbd>' +
+    '<div id="site-search-results" class="search-results" data-search-results role="listbox"></div>' +
+    '</div>';
+  return '<aside class="site-sidebar">' + controls + searchHtml +
+    '<details class="site-sidebar-drawer" data-nav-drawer open><summary>' +
     escapeHtml(copy.documentationNavigation) + '</summary><nav aria-label="' + escapeAttribute(copy.documentationNavigation) + '">' + sections + '</nav></details></aside>';
 }
 
@@ -2337,7 +2354,7 @@ function renderHtmlDocument(document, documents, config, context) {
   const article = [
     '<main class="page">',
     '<div class="docs-layout">',
-    renderSiteSidebar(document, documents, config),
+    renderSiteSidebar(document, documents, config, context.versionNavigation, context.bilingualData),
     "<article>",
     '<header class="article-header">',
     renderBreadcrumb(document, config),
