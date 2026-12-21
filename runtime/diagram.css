@@ -12,7 +12,7 @@ body {
 
 .frame {
   margin: 0 auto;
-  max-width: 1320px;
+  max-width: none;
 }
 
 .diagram-topbar {
@@ -26,8 +26,9 @@ body {
 
 .diagram-back {
   color: var(--link);
-  font-family: var(--mono);
-  font-size: 11px;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -35,11 +36,12 @@ body {
   align-items: center;
   color: var(--muted);
   display: flex;
-  font-family: var(--mono);
-  font-size: 10px;
-  gap: 8px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  gap: 10px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .diagram-identity img {
@@ -49,22 +51,23 @@ body {
 }
 
 .eyebrow {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.16em;
+  color: var(--soft);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   margin: 0 0 8px;
   text-transform: uppercase;
 }
 
 h1 {
   color: var(--ink);
-  font-family: var(--serif);
-  font-size: clamp(32px, 4vw, 48px);
-  font-weight: 400;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
-  margin: 0 0 28px;
+  font-family: var(--sans);
+  font-size: clamp(28px, 3vw, 38px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin: 0 0 24px;
 }
 
 .diagram-actions {
@@ -77,12 +80,13 @@ h1 {
 .diagram-actions button {
   background: transparent;
   border: 1px solid var(--rule);
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--muted);
   cursor: pointer;
-  font-family: var(--mono);
-  font-size: 10px;
-  padding: 7px 9px;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 6px 12px;
   text-decoration: none;
 }
 
@@ -140,16 +144,17 @@ svg {
   display: flex;
   gap: 12px;
   justify-content: space-between;
-  padding: 10px 12px;
+  padding: 10px 16px;
 }
 
 .mermaid-toolbar p {
   color: var(--dd-muted);
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.1em;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   margin: 0;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .mermaid-controls {
@@ -162,26 +167,28 @@ svg {
 .mermaid-open {
   background: var(--dd-paper);
   border: 1px solid var(--dd-rule-solid);
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--dd-ink);
   cursor: pointer;
-  font-family: var(--mono);
-  font-size: 10px;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1.2;
-  padding: 5px 8px;
+  padding: 5px 10px;
   text-decoration: none;
 }
 
 .mermaid-controls button:hover,
 .mermaid-open:hover {
+  background: var(--dd-accent-tint);
   border-color: var(--dd-accent);
-  color: var(--dd-accent);
+  color: var(--dd-ink);
 }
 
 .mermaid-controls output {
   color: var(--dd-muted);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   min-width: 40px;
   text-align: center;
 }
@@ -239,10 +246,10 @@ svg {
   touch-action: none;
 }
 
-.mermaid-legend { align-items: center; background: var(--dd-paper); border-top: 1px solid var(--dd-rule); color: var(--dd-muted); display: flex; gap: 24px; min-height: 48px; padding: 10px 12px; }
-.mermaid-legend strong { font-family: var(--mono); font-size: 8px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; }
-.mermaid-legend ul { align-items: center; display: flex; flex: 1; flex-wrap: wrap; gap: 10px 28px; list-style: none; margin: 0; padding: 0; }
-.mermaid-legend li { align-items: center; display: inline-flex; font-family: var(--mono); font-size: 8px; gap: 8px; white-space: nowrap; }
+.mermaid-legend { align-items: center; background: var(--dd-paper); border-top: 1px solid var(--dd-rule); color: var(--dd-muted); display: flex; gap: 20px; min-height: 44px; padding: 10px 16px; }
+.mermaid-legend strong { color: var(--dd-soft); font-family: var(--sans); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.mermaid-legend ul { align-items: center; display: flex; flex: 1; flex-wrap: wrap; gap: 10px 24px; list-style: none; margin: 0; padding: 0; }
+.mermaid-legend li { align-items: center; display: inline-flex; font-family: var(--sans); font-size: 12px; gap: 8px; white-space: nowrap; }
 .mermaid-legend__mark { display: inline-block; flex: 0 0 auto; height: 14px; position: relative; width: 24px; }
 .mermaid-legend__mark--box,.mermaid-legend__mark--actor,.mermaid-legend__mark--entity,.mermaid-legend__mark--class,.mermaid-legend__mark--task,.mermaid-legend__mark--completed,.mermaid-legend__mark--active { background: #fff; border: 1px solid var(--dd-ink); border-radius: 4px; }
 .mermaid-legend__mark--focal,.mermaid-legend__mark--active { background: var(--dd-accent-tint); border: 1px solid var(--dd-accent); border-radius: 4px; }
@@ -258,6 +265,17 @@ svg {
 .mermaid-legend__mark--inheritance::after { border: 4px solid transparent; border-left-color: var(--dd-paper); box-shadow: -1px 0 0 var(--dd-muted); content: ""; position: absolute; right: -4px; top: -4px; }
 .mermaid-legend__mark--composition::after { background: var(--dd-ink); content: ""; height: 6px; position: absolute; right: -1px; top: -4px; transform: rotate(45deg); width: 6px; }
 
+:root[data-theme="dark"] {
+  --paper: #161618;
+  --paper-2: #1f1f22;
+  --ink: #ebe9e6;
+  --muted: #b5b2ac;
+  --soft: #8b8882;
+  --rule: rgba(235, 233, 230, 0.14);
+  --link: #8ab4d6;
+  color-scheme: dark;
+}
+
 :root[data-theme="dark"] .mermaid-shell {
   --dd-paper: #161618;
   --dd-paper-2: #1f1f22;
@@ -270,7 +288,23 @@ svg {
   --dd-accent-tint: rgba(235, 108, 54, 0.16);
 }
 
+:root[data-theme="dark"] .mermaid-surface,
+:root[data-theme="dark"] .mermaid-target svg {
+  background: #f5f5f5;
+}
+
 @media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #161618;
+    --paper-2: #1f1f22;
+    --ink: #ebe9e6;
+    --muted: #b5b2ac;
+    --soft: #8b8882;
+    --rule: rgba(235, 233, 230, 0.14);
+    --link: #8ab4d6;
+    color-scheme: dark;
+  }
+
   :root:not([data-theme="light"]) .mermaid-shell {
     --dd-paper: #161618;
     --dd-paper-2: #1f1f22;
@@ -282,6 +316,11 @@ svg {
     --dd-accent: #eb6c36;
     --dd-accent-tint: rgba(235, 108, 54, 0.16);
   }
+
+  :root:not([data-theme="light"]) .mermaid-surface,
+  :root:not([data-theme="light"]) .mermaid-target svg {
+    background: #f5f5f5;
+  }
 }
 
 .mermaid-loading,
@@ -292,17 +331,23 @@ svg {
 }
 
 .mermaid-summary {
-  border-top: 1px solid var(--rule);
-  padding: 12px 0;
+  padding: 12px 2px 2px;
 }
 
 .mermaid-summary summary {
-  color: var(--link);
+  color: var(--muted);
   cursor: pointer;
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mermaid-summary p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 8px 0 0;
+  max-width: 76ch;
 }
 
 @media (max-width: 600px) {
@@ -318,7 +363,7 @@ svg {
   }
 
   .diagram-identity {
-    font-size: 9px;
+    font-size: 11px;
     margin-left: auto;
     max-width: 100%;
     text-align: right;

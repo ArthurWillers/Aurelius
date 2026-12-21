@@ -124,7 +124,11 @@
       var b = rect();
       var pan = event.pointerType !== "touch" || zoom > 1 || active();
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, view: current.slice(), sx: current[2] / b.width, sy: current[3] / b.height, target: event.target, moved: false, pan: pan };
-      if (pan) { viewport.setPointerCapture(event.pointerId); viewport.classList.add("is-panning"); }
+      if (pan) {
+        event.preventDefault();
+        viewport.setPointerCapture(event.pointerId);
+        viewport.classList.add("is-panning");
+      }
     });
     viewport.addEventListener("pointermove", function (event) { if (!drag || drag.id !== event.pointerId) return;
       var dx = event.clientX - drag.x, dy = event.clientY - drag.y;

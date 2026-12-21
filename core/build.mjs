@@ -1001,9 +1001,7 @@ function renderMermaidSurface(diagram, options = {}) {
   const initialZoom = Math.max(0.5, Math.min(4, Number(diagram.presentation?.initialZoom) || 1));
   const initialPosition = diagram.presentation?.initialPosition === "start" ? "start" : "center";
   const focus = [diagram.data?.focus, diagram.data?.aggregateRoot, diagram.declarativeAnalysis?.focus].flat(2).filter(Boolean);
-  const openLink = options.openHref
-    ? '<a class="mermaid-open" href="' + escapeAttribute(options.openHref) + '">' + escapeHtml(copy.openFull) + "</a>"
-    : "";
+  const openLink = "";
   return [
     '<section class="mermaid-shell' + (options.standalone ? " mermaid-shell--standalone" : "") +
       '" data-mermaid-shell data-mermaid data-mermaid-title="' + escapeAttribute(diagram.title) +
@@ -1178,7 +1176,9 @@ function renderStandaloneMermaid(
     '<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">',
     "<style>", renderRootVariables(config.colors),
     ' :root { --sans: "Inter", system-ui, sans-serif; --serif: "Instrument Serif", Georgia, serif; --mono: "Geist Mono", ui-monospace, monospace; }',
-    diagramCss, "</style>", "</head>", "<body>",
+    diagramCss, "</style>",
+    "<script>(function(){try{var t=localStorage.getItem('aurelius-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.dataset.theme='dark';}}catch(e){}})();</script>",
+    "</head>", "<body>",
     '<main class="frame">',
     '<header class="diagram-topbar"><a class="diagram-back" href="' + escapeAttribute(returnHref) + '">← ' +
       escapeHtml(copy.backTo) + " " + escapeHtml(sourceTitle) + '</a><div class="diagram-identity"><img src="' +
@@ -1396,11 +1396,7 @@ function renderCanvasFigure(diagram, colors, options = {}) {
   const copy = messages(config);
   const className =
     "canvas-shell" + (options.standalone ? " canvas-shell--standalone" : "");
-  const openLink = options.openHref
-    ? '<a class="canvas-open" href="' +
-      escapeAttribute(options.openHref) +
-      '">' + escapeHtml(copy.openFull) + '</a>'
-    : "";
+  const openLink = "";
   const printAction = options.standalone
     ? '<button type="button" data-print>' + escapeHtml(copy.savePdf) + "</button>"
     : "";
