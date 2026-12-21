@@ -943,8 +943,42 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
   ]);
   const docById = new Map(documents.map((doc) => [doc.id, doc]));
   const isUnpublished = (doc) => doc.draft || String(doc.status || "").toLowerCase() === "draft";
+  const seenAliases = new Map();
 
   for (const document of documents) {
+    for (const rawAlias of document.aliases || []) {
+      const alias = String(rawAlias || "").trim().replace(/^\/+|\/+$/g, "");
+      if (!alias) continue;
+      if (docById.has(alias)) {
+        issues.push(
+          createValidationIssue({
+            code: "alias-collision",
+            severity: "error",
+            file: document.sourcePath,
+            line: frontmatterFieldLine(document.raw, "aliases", rawAlias),
+            locale: document.locale || null,
+            message: `Alias "${alias}" in "${document.id}" collides with existing document "${alias}".`,
+            expected: "Aliases must not match any existing document ID.",
+            suggestion: `Rename or remove alias "${alias}" in "${document.id}".`,
+          }),
+        );
+      } else if (seenAliases.has(alias) && seenAliases.get(alias) !== document.id) {
+        issues.push(
+          createValidationIssue({
+            code: "alias-collision",
+            severity: "error",
+            file: document.sourcePath,
+            line: frontmatterFieldLine(document.raw, "aliases", rawAlias),
+            locale: document.locale || null,
+            message: `Alias "${alias}" in "${document.id}" duplicates alias already declared by "${seenAliases.get(alias)}".`,
+            expected: "Each alias must be unique across the site.",
+            suggestion: `Keep alias "${alias}" on only one document.`,
+          }),
+        );
+      } else {
+        seenAliases.set(alias, document.id);
+      }
+    }
     if (!navIds.has(document.id) && document.id !== "home") {
       issues.push(
         createValidationIssue({

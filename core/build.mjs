@@ -3220,15 +3220,30 @@ async function build({
         markdownForCopy(document, context),
         targetDir,
       );
+      for (const rawAlias of document.aliases || []) {
+        const alias = String(rawAlias || "").trim().replace(/^\/+|\/+$/g, "");
+        if (!alias) continue;
+        const aliasOut = path.posix.join(alias, "index.html");
+        const targetHref = relativeOutputHref(aliasOut, documentOutputPath(document));
+        await writeOutput(aliasOut, renderRedirectHtml(targetHref, document.title), targetDir);
+      }
     }
   };
 
+  const redirectLines = [];
   if (bilingualData) {
     const defaultLocale = config.i18n.defaultLocale;
     for (const locale of config.i18n.locales) {
       const localeDocs = bilingualData.effectiveByLocale.get(locale) || [];
       const localeConfig = { ...config, language: locale };
       await emitArtifacts(localeDocs, localeConfig, path.join(outputDirectory, locale));
+      for (const doc of localeDocs) {
+        const targetPath = doc.id === "home" ? `/${locale}/` : `/${locale}/${doc.id}/`;
+        for (const rawAlias of doc.aliases || []) {
+          const alias = String(rawAlias || "").trim().replace(/^\/+|\/+$/g, "");
+          if (alias) redirectLines.push(`/${locale}/${alias} ${targetPath} 301`);
+        }
+      }
     }
     // Root llms.txt points agents to each locale index.
     await writeOutput("llms.txt", renderRootLlmsIndex(config));
@@ -3241,6 +3256,16 @@ async function build({
     }
   } else {
     await emitArtifacts(documents, config, outputDirectory);
+    for (const doc of documents) {
+      const targetPath = doc.id === "home" ? "/" : `/${doc.id}/`;
+      for (const rawAlias of doc.aliases || []) {
+        const alias = String(rawAlias || "").trim().replace(/^\/+|\/+$/g, "");
+        if (alias) redirectLines.push(`/${alias} ${targetPath} 301`);
+      }
+    }
+  }
+  if (redirectLines.length) {
+    await writeOutput("_redirects", redirectLines.join("\n") + "\n");
   }
 
   console.log(
