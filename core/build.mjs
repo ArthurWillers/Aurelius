@@ -20,6 +20,7 @@ import {
   parseMarkdown,
   plainHeading,
   safeAssetPath,
+  stripAudienceBlocks,
 } from "./content.mjs";
 import {
   diagramKindLabel,
@@ -60,7 +61,7 @@ import {
 } from "./shared.mjs";
 import { applyIssueSeverities, createValidationIssue, findBacklinks, validate } from "./validation.mjs";
 import { checkI18nParity, readI18nLock, updateI18nLock } from "./i18n.mjs";
-import { analyzeTokenCost, formatTokenReport } from "./tokens.mjs";
+import { analyzeTokenCost, estimateTokens, formatTokenReport } from "./tokens.mjs";
 import { buildSearchIndex } from "./search-index.mjs";
 
 const frameworkRoot = path.resolve(
@@ -370,6 +371,8 @@ async function readDocuments(targetDirectory = contentDirectory, options = {}) {
       synonyms: frontmatter.synonyms || [],
       i18n: frontmatter.i18n || null,
       draft: Boolean(frontmatter.draft),
+      searchExclude: Boolean(frontmatter.search_exclude),
+      searchBoost: frontmatter.search_boost || 1,
       authors: listValue(frontmatter.authors),
       updated: frontmatter.updated || null,
       diagram: frontmatter.diagram || null,
@@ -1635,7 +1638,7 @@ function isTableSeparator(line) {
 }
 
 function renderMarkdown(document, context) {
-  const lines = document.body.split(/\r?\n/);
+  const lines = stripAudienceBlocks(document.body, "human").split(/\r?\n/);
   const result = [];
   let paragraph = [];
   let listTag = null;
@@ -1972,7 +1975,7 @@ function replaceTokensOutsideCode(markdown, replace) {
 
 function markdownForCopy(document, context) {
   const copy = messages(context.config);
-  const body = String(document.body || "").trim();
+  const body = stripAudienceBlocks(document.body || "", "agent").trim();
   const hasH1 = /^#\s+/.test(body);
   const header = [];
   if (!hasH1 && document.title) header.push("# " + document.title);
@@ -2459,8 +2462,46 @@ function renderManifestJson(config, versionNavigation = null) {
   );
 }
 
+function renderAgent404Markdown(config, documents) {
+  const english = String(config.language || "").toLowerCase().startsWith("en");
+  const lines = [
+    english ? "# Page not found (404)" : "# Página não encontrada (404)",
+    "",
+    english
+      ? "The requested document does not exist at this path. Use one of the entry points below to recover:"
+      : "O documento solicitado não existe neste caminho. Use um dos pontos de entrada abaixo:",
+    "",
+    "- [llms.txt](llms.txt)",
+    "- [api/manifest.json](api/manifest.json)",
+    "- [api/index.json](api/index.json)",
+    "- [api/search-index.json](api/search-index.json)",
+    "",
+    english ? "## Available documents" : "## Documentos disponíveis",
+    "",
+    ...documents.slice(0, 12).map(
+      (doc) => `- [${doc.title}](markdown/${doc.id}.md) — ${doc.description}`,
+    ),
+    "",
+  ];
+  return lines.join("\n");
+}
+
 function renderLlmsIndex(config, documents, diagrams) {
   const english = String(config.language || "").toLowerCase().startsWith("en");
+  const formatDocLine = (document) => {
+    const tokens = estimateTokens(document.body || "");
+    return "- [" +
+      document.title +
+      "](./" +
+      documentOutputPath(document).replace(/index\.html$/, "") +
+      ") (~" + tokens + " tokens) — " +
+      document.description +
+      " ([Markdown](./markdown/" +
+      document.id +
+      ".md) · [JSON](./api/documents/" +
+      document.id +
+      ".json))";
+  };
   if (english) return [
     "# " + config.siteTitle, "", "> " + config.siteDescription, "",
     "## Reading for agents", "",
@@ -2469,9 +2510,9 @@ function renderLlmsIndex(config, documents, diagrams) {
     "- [Relationship graph](api/graph.json): how documents connect.",
     "- [Search](api/search.json): titles, tags, and sections.",
     "- [Search index](api/search-index.json): compact inverted index (lowercase, no diacritics). Download it, look up a normalized term, then read the matching section in `api/documents/{id}.json`.",
-    "- [Full corpus](llms-full.txt): every document as Markdown.", "",
+    "- [Full corpus](llms-full.txt): every document as Markdown (optional).", "",
     "## Documents", "",
-    ...documents.map((document) => "- [" + document.title + "](./" + documentOutputPath(document).replace(/index\.html$/, "") + ") — " + document.description + " ([Markdown](./markdown/" + document.id + ".md) · [JSON](./api/documents/" + document.id + ".json))"),
+    ...documents.map(formatDocLine),
     "", "## Diagrams", "",
     ...diagrams.map((diagram) => "- [" + diagram.title + "](./diagrams/" + diagram.id + ".html) — JSON source: `api/diagrams/" + diagram.id + ".json`."), "",
   ].join("\n");
@@ -2487,24 +2528,11 @@ function renderLlmsIndex(config, documents, diagrams) {
     "- [Grafo de relações](api/graph.json): como os documentos se conectam.",
     "- [Busca](api/search.json): títulos, tags e seções.",
     "- [Índice invertido](api/search-index.json): termo normalizado (minúsculo, sem acento) para documento e seção. Baixe o índice, consulte o termo e abra a seção correspondente em `api/documents/{id}.json`.",
-    "- [Corpus completo](llms-full.txt): todos os documentos em Markdown.",
+    "- [Corpus completo](llms-full.txt): todos os documentos em Markdown (opcional).",
     "",
     "## Documentos",
     "",
-    ...documents.map(
-      (document) =>
-        "- [" +
-        document.title +
-        "](./" +
-        documentOutputPath(document).replace(/index\.html$/, "") +
-        ") — " +
-        document.description +
-        " ([Markdown](./markdown/" +
-        document.id +
-        ".md) · [JSON](./api/documents/" +
-        document.id +
-        ".json))",
-    ),
+    ...documents.map(formatDocLine),
     "",
     "## Diagramas",
     "",
@@ -3129,7 +3157,51 @@ async function build({
       );
     }
 
-    await writeOutput("llms.txt", renderLlmsIndex(targetConfig, targetDocs, diagrams), targetDir);
+    const llmsMaxChars = Number(targetConfig.agent?.llmsMaxChars) > 0 ? Number(targetConfig.agent.llmsMaxChars) : 16000;
+    const fullLlmsTxt = renderLlmsIndex(targetConfig, targetDocs, diagrams);
+    if (fullLlmsTxt.length > llmsMaxChars) {
+      const byType = new Map();
+      for (const doc of targetDocs) {
+        const key = slugify(doc.type || "docs") || "docs";
+        if (!byType.has(key)) byType.set(key, []);
+        byType.get(key).push(doc);
+      }
+      const sliceLinks = [];
+      for (const [groupKey, groupDocs] of byType.entries()) {
+        const sliceContent = [
+          `# ${targetConfig.siteTitle} — ${groupKey}`,
+          "",
+          ...groupDocs.map((doc) => {
+            const tokens = estimateTokens(doc.body || "");
+            return `- [${doc.title}](../markdown/${doc.id}.md) (~${tokens} tokens) — ${doc.description}`;
+          }),
+          "",
+        ].join("\n");
+        await writeOutput(path.posix.join("llms", groupKey + ".txt"), sliceContent, targetDir);
+        sliceLinks.push(`- [${groupKey}](llms/${groupKey}.txt) (${groupDocs.length} docs, ~${estimateTokens(sliceContent)} tokens)`);
+      }
+      const slicedIndex = [
+        "# " + targetConfig.siteTitle,
+        "",
+        "> " + targetConfig.siteDescription,
+        "",
+        "## Slices",
+        "",
+        ...sliceLinks,
+        "",
+        "## Core entry points",
+        "",
+        "- [API manifest](api/manifest.json)",
+        "- [Document index](api/index.json)",
+        "- [Search index](api/search-index.json)",
+        "- [Full corpus (optional)](llms-full.txt)",
+        "",
+      ].join("\n");
+      await writeOutput("llms.txt", slicedIndex, targetDir);
+    } else {
+      await writeOutput("llms.txt", fullLlmsTxt, targetDir);
+    }
+    await writeOutput("404.md", renderAgent404Markdown(targetConfig, targetDocs), targetDir);
     await writeOutput("llms-full.txt", renderLlmsFull(targetConfig, targetDocs, context), targetDir);
     await writeOutput(
       path.posix.join("api", "schema", "document.schema.json"),

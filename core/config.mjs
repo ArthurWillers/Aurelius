@@ -120,6 +120,9 @@ export function validateRawConfig(config) {
       }
     }
   }
+  if (config.agent !== undefined && !isRecord(config.agent)) {
+    throw new Error("Invalid config: `agent` must be an object.");
+  }
   return config;
 }
 

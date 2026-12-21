@@ -1,4 +1,5 @@
 import { documentOutputPath } from "./projections.mjs";
+import { stripAudienceBlocks } from "./content.mjs";
 
 export const STOPWORDS = Object.freeze([
   // pt-BR
@@ -85,13 +86,13 @@ export function tokenizeText(text) {
   return tokens;
 }
 
-function addWeightedTerms(termMap, docId, sectionId, tokens, weightPerToken, cap = Infinity) {
+function addWeightedTerms(termMap, docId, sectionId, tokens, weightPerToken, cap = Infinity, boost = 1) {
   const counts = new Map();
   for (const token of tokens) {
     counts.set(token, (counts.get(token) || 0) + 1);
   }
   for (const [token, count] of counts.entries()) {
-    const delta = Math.min(count * weightPerToken, cap);
+    const delta = Math.round(Math.min(count * weightPerToken, cap) * boost * 100) / 100;
     if (delta <= 0) continue;
     let postings = termMap.get(token);
     if (!postings) {
@@ -116,7 +117,9 @@ export function buildSearchIndex(documents, options = {}) {
   const locale = options?.locale || null;
   const glossary = options?.glossary || null;
   const termMap = new Map();
-  const sortedDocs = [...documents].sort((left, right) => left.id.localeCompare(right.id, "en"));
+  const sortedDocs = [...documents]
+    .filter((document) => !document.searchExclude)
+    .sort((left, right) => left.id.localeCompare(right.id, "en"));
   const docEntries = sortedDocs.map((document) => ({
     id: document.id,
     api: "api/documents/" + document.id + ".json",
@@ -125,18 +128,25 @@ export function buildSearchIndex(documents, options = {}) {
   const docIndexById = new Map(docEntries.map((entry, idx) => [entry.id, idx]));
 
   const sectionSet = new Set();
+  const sectionPaths = {};
   for (const document of sortedDocs) {
+    const boost = Number.isFinite(document.searchBoost) && document.searchBoost > 0 ? document.searchBoost : 1;
     for (const section of document.sections || []) {
-      if (section.id) sectionSet.add(section.id);
+      if (section.id) {
+        sectionSet.add(section.id);
+        if (section.headingPath?.length && !sectionPaths[section.id]) {
+          sectionPaths[section.id] = section.headingPath;
+        }
+      }
     }
 
-    addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(document.title)), SEARCH_INDEX_WEIGHTS.title);
+    addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(document.title)), SEARCH_INDEX_WEIGHTS.title, Infinity, boost);
     for (const tag of document.tags || []) {
-      addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(tag)), SEARCH_INDEX_WEIGHTS.tag);
+      addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(tag)), SEARCH_INDEX_WEIGHTS.tag, Infinity, boost);
     }
     const pageAliases = [...(document.aliases || []), ...(document.synonyms || [])];
     for (const alias of pageAliases) {
-      addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(alias)), SEARCH_INDEX_WEIGHTS.tag);
+      addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(alias)), SEARCH_INDEX_WEIGHTS.tag, Infinity, boost);
     }
     addWeightedTerms(
       termMap,
@@ -144,38 +154,46 @@ export function buildSearchIndex(documents, options = {}) {
       null,
       new Set(tokenizeText(document.description)),
       SEARCH_INDEX_WEIGHTS.description,
+      Infinity,
+      boost,
     );
     if (document.preamble) {
       addWeightedTerms(
         termMap,
         document.id,
         null,
-        tokenizeText(document.preamble),
+        tokenizeText(stripAudienceBlocks(document.preamble, "agent")),
         SEARCH_INDEX_WEIGHTS.preamble,
         BODY_WEIGHT_CAP,
+        boost,
       );
     }
 
     for (const section of document.sections || []) {
+      const sectionBody = stripAudienceBlocks(section.markdown || section.text || "", "agent");
       addWeightedTerms(
         termMap,
         document.id,
         section.id,
         new Set(tokenizeText(section.title)),
         SEARCH_INDEX_WEIGHTS.heading,
+        Infinity,
+        boost,
       );
       addWeightedTerms(
         termMap,
         document.id,
         section.id,
-        tokenizeText(section.markdown || section.text || ""),
+        tokenizeText(sectionBody),
         SEARCH_INDEX_WEIGHTS.body,
         BODY_WEIGHT_CAP,
+        boost,
       );
       if (glossary && typeof glossary === "object") {
-        const sectionTextNorm = stripDiacriticsLower((section.title || "") + " " + (section.markdown || section.text || ""));
-        for (const [canonical, synonyms] of Object.entries(glossary)) {
-          const group = [canonical, ...(Array.isArray(synonyms) ? synonyms : [])];
+        const sectionTextNorm = stripDiacriticsLower((section.title || "") + " " + sectionBody);
+        for (const [canonical, def] of Object.entries(glossary)) {
+          const synonyms = Array.isArray(def) ? def : Array.isArray(def?.synonyms) ? def.synonyms : [];
+          const group = [canonical, ...synonyms];
           const groupNorm = group.map(stripDiacriticsLower).filter(Boolean);
           if (groupNorm.some((term) => sectionTextNorm.includes(term))) {
             addWeightedTerms(
@@ -185,6 +203,7 @@ export function buildSearchIndex(documents, options = {}) {
               groupNorm.flatMap(tokenizeText),
               SEARCH_INDEX_WEIGHTS.heading,
               SEARCH_INDEX_WEIGHTS.heading,
+              boost,
             );
           }
         }
@@ -224,6 +243,7 @@ export function buildSearchIndex(documents, options = {}) {
     postingFormat: "[docIndex, sectionIndex (-1 = document), weight]",
     documents: docEntries,
     sections,
+    sectionPaths,
     terms,
   };
 }
@@ -238,11 +258,13 @@ export function lookupSearchIndex(index, term) {
   return index.terms[key].map(([docIndex, sectionIndex, weight]) => {
     const document = index.documents[docIndex];
     const section = sectionIndex >= 0 ? index.sections[sectionIndex] : null;
+    const headingPath = section && index.sectionPaths?.[section] ? index.sectionPaths[section] : null;
     return {
       doc: document.id,
       api: document.api,
       href: document.href,
       section,
+      ...(headingPath ? { headingPath } : {}),
       weight,
     };
   });

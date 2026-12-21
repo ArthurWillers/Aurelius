@@ -13,7 +13,27 @@ export function parseMarkdown(raw, file) {
   }
   for (const key of ["tags", "related", "source_refs", "aliases", "synonyms"]) frontmatter[key] = listValue(frontmatter[key]);
   frontmatter.draft = String(frontmatter.draft || "").toLowerCase() === "true";
+  frontmatter.search_exclude = String(frontmatter.search_exclude || "").toLowerCase() === "true";
+  const boost = Number(frontmatter.search_boost);
+  frontmatter.search_boost = Number.isFinite(boost) && boost > 0 ? boost : 1;
   return { frontmatter, body: raw.slice(match[0].length).trim() };
+}
+
+/**
+ * Filter audience-scoped HTML comment blocks without duplicating pages:
+ * - `<!-- aurelius:agent-only -->...<!-- /aurelius:agent-only -->`
+ * - `<!-- aurelius:human-only -->...<!-- /aurelius:human-only -->`
+ */
+export function stripAudienceBlocks(markdown, audience = "human") {
+  let text = String(markdown || "");
+  if (audience === "human") {
+    text = text.replace(/<!--\s*aurelius:agent-only\s*-->[\s\S]*?<!--\s*\/aurelius:agent-only\s*-->\r?\n?/gi, "");
+    text = text.replace(/<!--\s*\/?aurelius:human-only\s*-->\r?\n?/gi, "");
+  } else {
+    text = text.replace(/<!--\s*aurelius:human-only\s*-->[\s\S]*?<!--\s*\/aurelius:human-only\s*-->\r?\n?/gi, "");
+    text = text.replace(/<!--\s*\/?aurelius:agent-only\s*-->\r?\n?/gi, "");
+  }
+  return text;
 }
 
 export function createHeadingSlugger() {
