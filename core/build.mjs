@@ -2392,6 +2392,27 @@ function renderLlmsIndex(config, documents, diagrams) {
   ].join("\n");
 }
 
+function renderRootLlmsIndex(config) {
+  const english = String(config.language || "").toLowerCase().startsWith("en");
+  const locales = config.i18n.locales;
+  const defaultLocale = config.i18n.defaultLocale;
+  const lines = [
+    "# " + config.siteTitle,
+    "",
+    "> " + config.siteDescription,
+    "",
+    english ? "## Languages" : "## Idiomas",
+    "",
+    ...locales.map((locale) => {
+      const label = config.i18n.labels?.[locale] || locale;
+      const suffix = locale === defaultLocale ? (english ? " (default)" : " (padrão)") : "";
+      return `- [${label} (${locale})${suffix}](${locale}/llms.txt) — [API manifest](${locale}/api/manifest.json) · [Search index](${locale}/api/search-index.json)`;
+    }),
+    "",
+  ];
+  return lines.join("\n");
+}
+
 function renderLlmsFull(config, documents, context) {
   return [
     "# " + config.siteTitle,
@@ -2640,6 +2661,28 @@ async function build({
       renderLlmsIndex,
       renderManifestJson,
     });
+    if (bilingualData) {
+      tokens.byLocale = {};
+      for (const locale of config.i18n.locales) {
+        const localeDocs = bilingualData.effectiveByLocale.get(locale) || [];
+        const localeConfig = { ...config, language: locale };
+        const localeContext = {
+          ...tokenContext,
+          documentMap: new Map(localeDocs.map((doc) => [doc.id, doc])),
+          config: localeConfig,
+        };
+        tokens.byLocale[locale] = analyzeTokenCost({
+          documents: localeDocs,
+          diagrams,
+          config: localeConfig,
+          context: localeContext,
+          versionNavigation,
+          markdownForCopy,
+          renderLlmsIndex,
+          renderManifestJson,
+        });
+      }
+    }
     return {
       ok: issues.length === 0,
       issues,
@@ -2884,12 +2927,23 @@ async function build({
     );
     await writeOutput(
       path.posix.join("api", "search.json"),
-      JSON.stringify(search, null, 2) + "\n",
+      JSON.stringify(
+        targetConfig.i18n
+          ? search.map((entry) => ({ locale: targetConfig.language, ...entry }))
+          : search,
+        null,
+        2,
+      ) + "\n",
       targetDir,
     );
     await writeOutput(
       path.posix.join("api", "search-index.json"),
-      JSON.stringify(buildSearchIndex(targetDocs)) + "\n",
+      JSON.stringify(
+        buildSearchIndex(targetDocs, {
+          locale: targetConfig.i18n ? targetConfig.language : null,
+          glossary: targetConfig.glossary || null,
+        }),
+      ) + "\n",
       targetDir,
     );
 
@@ -2949,6 +3003,8 @@ async function build({
       const localeConfig = { ...config, language: locale };
       await emitArtifacts(localeDocs, localeConfig, path.join(outputDirectory, locale));
     }
+    // Root llms.txt points agents to each locale index.
+    await writeOutput("llms.txt", renderRootLlmsIndex(config));
     // Root redirects preserve unprefixed legacy URLs without 404.
     const defaultDocs = bilingualData.effectiveByLocale.get(defaultLocale) || [];
     for (const doc of defaultDocs) {

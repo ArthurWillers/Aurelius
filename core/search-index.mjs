@@ -112,7 +112,9 @@ function addWeightedTerms(termMap, docId, sectionId, tokens, weightPerToken, cap
   }
 }
 
-export function buildSearchIndex(documents) {
+export function buildSearchIndex(documents, options = {}) {
+  const locale = options?.locale || null;
+  const glossary = options?.glossary || null;
   const termMap = new Map();
   const sortedDocs = [...documents].sort((left, right) => left.id.localeCompare(right.id, "en"));
   const docEntries = sortedDocs.map((document) => ({
@@ -131,6 +133,10 @@ export function buildSearchIndex(documents) {
     addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(document.title)), SEARCH_INDEX_WEIGHTS.title);
     for (const tag of document.tags || []) {
       addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(tag)), SEARCH_INDEX_WEIGHTS.tag);
+    }
+    const pageAliases = [...(document.aliases || []), ...(document.synonyms || [])];
+    for (const alias of pageAliases) {
+      addWeightedTerms(termMap, document.id, null, new Set(tokenizeText(alias)), SEARCH_INDEX_WEIGHTS.tag);
     }
     addWeightedTerms(
       termMap,
@@ -166,6 +172,23 @@ export function buildSearchIndex(documents) {
         SEARCH_INDEX_WEIGHTS.body,
         BODY_WEIGHT_CAP,
       );
+      if (glossary && typeof glossary === "object") {
+        const sectionTextNorm = stripDiacriticsLower((section.title || "") + " " + (section.markdown || section.text || ""));
+        for (const [canonical, synonyms] of Object.entries(glossary)) {
+          const group = [canonical, ...(Array.isArray(synonyms) ? synonyms : [])];
+          const groupNorm = group.map(stripDiacriticsLower).filter(Boolean);
+          if (groupNorm.some((term) => sectionTextNorm.includes(term))) {
+            addWeightedTerms(
+              termMap,
+              document.id,
+              section.id,
+              groupNorm.flatMap(tokenizeText),
+              SEARCH_INDEX_WEIGHTS.heading,
+              SEARCH_INDEX_WEIGHTS.heading,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -190,6 +213,7 @@ export function buildSearchIndex(documents) {
 
   return {
     apiVersion: 1,
+    ...(locale ? { locale } : {}),
     normalization: {
       diacritics: "stripped",
       case: "lower",
