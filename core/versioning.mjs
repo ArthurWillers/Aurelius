@@ -185,14 +185,18 @@ export async function buildDocumentation({ site: siteArgument, checkOnly = proce
         file: issue.file ? path.posix.join(version.site, issue.file) : version.site,
       })),
     );
+    const errorCount = issues.filter((issue) => issue.severity !== "warning").length;
+    const warningCount = issues.filter((issue) => issue.severity === "warning").length;
     return {
-      ok: issues.length === 0,
+      ok: errorCount === 0,
       issues,
       summary: {
         versions: site.versions.length,
         documents: versionReports.reduce((sum, entry) => sum + entry.report.summary.documents, 0),
         diagrams: versionReports.reduce((sum, entry) => sum + entry.report.summary.diagrams, 0),
         issueCount: issues.length,
+        errorCount,
+        warningCount,
       },
     };
   }

@@ -1041,7 +1041,8 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
       let valid = true;
       try {
         const parsed = new URL(rawUrl);
-        if (!parsed.hostname || !parsed.hostname.includes(".")) valid = false;
+        const host = parsed.hostname;
+        if (!host || (!host.includes(".") && host !== "localhost" && !host.startsWith("["))) valid = false;
       } catch {
         valid = false;
       }
