@@ -90,6 +90,14 @@ export function validateRawConfig(config) {
   if (config.i18n !== undefined) {
     validateI18nConfig(config.i18n);
   }
+  if (config.glossary !== undefined) {
+    if (!isRecord(config.glossary)) throw new Error("Invalid config: `glossary` must be an object.");
+    for (const [term, synonyms] of Object.entries(config.glossary)) {
+      if (!Array.isArray(synonyms) || synonyms.some((item) => typeof item !== "string" || !item.trim())) {
+        throw new Error("Invalid config: `glossary." + term + "` must be an array of non-empty strings.");
+      }
+    }
+  }
   return config;
 }
 
@@ -266,6 +274,9 @@ export function messages(config) {
         fallbackNotice: "This page is not yet translated into {locale}. Showing the {source} version.",
         untranslatedBadge: "fallback",
         languageSwitcher: "Language",
+        oldVersionNotice: "You are viewing documentation for version {current}. The latest version is {latest}.",
+        oldVersionSamePage: "Open this page in {latest}",
+        oldVersionFallback: "This page does not exist in {latest}. Open the {latest} home page.",
       }
     : {
         home: "Início", primaryNavigation: "Navegação principal", search: "Buscar", searchPlaceholder: "Buscar…",
@@ -294,5 +305,8 @@ export function messages(config) {
         fallbackNotice: "Esta página ainda não foi traduzida para {locale}. Exibindo a versão em {source}.",
         untranslatedBadge: "fallback",
         languageSwitcher: "Idioma",
+        oldVersionNotice: "Você está vendo a documentação da versão {current}. A versão atual é {latest}.",
+        oldVersionSamePage: "Abrir esta página na {latest}",
+        oldVersionFallback: "Esta página não existe na {latest}. Abrir a página inicial da {latest}.",
       };
 }

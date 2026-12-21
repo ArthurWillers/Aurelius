@@ -15,6 +15,18 @@
     return String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
   }
 
+  function findMatchingSection(item, tokens) {
+    var sections = item.sections || [];
+    for (var i = 0; i < sections.length; i += 1) {
+      var section = sections[i];
+      var text = normalize((section.title || "") + " " + (section.text || ""));
+      for (var j = 0; j < tokens.length; j += 1) {
+        if (text.includes(tokens[j])) return section;
+      }
+    }
+    return null;
+  }
+
   function rankedMatches(term) {
     var tokens = normalize(term).split(/\s+/).filter(Boolean);
     if (!tokens.length) return [];
@@ -30,24 +42,28 @@
         score += tags.includes(token) ? 4 : 0;
         score += content.indexOf(token) < 120 ? 2 : 0;
       }
-      return { item: item, score: score };
+      return { item: item, score: score, section: findMatchingSection(item, tokens) };
     }).filter(Boolean).sort(function (left, right) {
       return right.score - left.score || left.item.title.localeCompare(right.item.title, "pt-BR");
-    }).slice(0, 8).map(function (entry) { return entry.item; });
+    }).slice(0, 8);
   }
 
-  function renderResults(items) {
+  function renderResults(entries) {
     if (!results) return;
     selectedIndex = -1;
-    if (!items.length) {
+    if (!entries.length) {
       results.innerHTML = "";
       results.dataset.open = "false";
       if (input) input.setAttribute("aria-expanded", "false");
       return;
     }
-    results.innerHTML = items.map(function (item, itemIndex) {
+    results.innerHTML = entries.map(function (entry, itemIndex) {
+      var item = entry.item;
+      var section = entry.section;
+      var href = section && section.id ? item.href + "#" + section.id : item.href;
+      var headingLabel = section && section.title ? item.title + " › " + section.title : item.title;
       return '<a role="option" id="search-option-' + itemIndex + '" data-search-result href="' +
-        escapeHtml(item.href) + '"><strong>' + escapeHtml(item.title) + "</strong><span>" +
+        escapeHtml(href) + '"><strong>' + escapeHtml(headingLabel) + "</strong><span>" +
         escapeHtml(item.description) + '</span><small>' + escapeHtml(item.type || messages.genericDocument || "document") +
         (item.tags && item.tags.length ? " · " + escapeHtml(item.tags.join(", ")) : "") + "</small></a>";
     }).join("");

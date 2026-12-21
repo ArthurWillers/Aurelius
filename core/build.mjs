@@ -1979,9 +1979,20 @@ function markdownForCopy(document, context) {
   if (!hasH1 && document.description && !body.includes(document.description)) {
     header.push("", "> " + document.description);
   }
-  const source = header.length
+  const agentMeta = [];
+  if (context.config.i18n || document.locale) {
+    agentMeta.push("locale=" + (document.locale || context.config.language));
+  }
+  if (context.versionNavigation?.current?.id) {
+    agentMeta.push("version=" + context.versionNavigation.current.id);
+  }
+  if (agentMeta.length) {
+    agentMeta.push("canonical=" + (document.fallback ? (document.fallbackFrom || context.config.i18n?.defaultLocale) + "/" : "") + path.posix.join("markdown", document.id + ".md"));
+  }
+  const metaLine = agentMeta.length ? "<!-- aurelius: " + agentMeta.join("; ") + " -->\n\n" : "";
+  const source = metaLine + (header.length
     ? header.join("\n") + (body ? "\n\n" + body : "")
-    : body;
+    : body);
   return replaceTokensOutsideCode(source, (line) => {
     if (line.trim() === "{{renderer-gallery}}") return rendererGalleryMarkdown();
     const token = line.trim().match(/^\{\{(diagram|canvas):([^}]+)}}$/);
@@ -2063,7 +2074,12 @@ function renderVersionSwitcher(currentDocument, versionNavigation) {
     documentOutputPath(currentDocument),
   );
   const options = versionNavigation.versions.map((version) => {
-    const targetOutput = path.posix.join(version.path || ".", "index.html");
+    const versionDocIds = versionNavigation.docIdsByVersion?.[version.id] || [];
+    const hasSamePage = versionDocIds.includes(currentDocument.id);
+    const targetOutput = path.posix.join(
+      version.path || ".",
+      hasSamePage ? documentOutputPath(currentDocument) : "index.html",
+    );
     const current = version.id === versionNavigation.current.id;
     return '<a href="' + escapeAttribute(relativeOutputHref(currentOutput, targetOutput)) + '"' +
       (current ? ' aria-current="page"' : "") + ">" + escapeHtml(version.label) + "</a>";
@@ -2072,6 +2088,35 @@ function renderVersionSwitcher(currentDocument, versionNavigation) {
   return '<details class="version-switcher"><summary><span>' +
     (versionNavigation.language?.startsWith("pt") ? "Versão" : "Version") +
     '</span><strong>' + currentLabel + '</strong></summary><div class="version-options">' + options + "</div></details>";
+}
+
+function renderVersionNotice(currentDocument, config, versionNavigation) {
+  if (!versionNavigation?.latestId || versionNavigation.current.id === versionNavigation.latestId) {
+    return "";
+  }
+  const copy = messages(config);
+  const latestVersion = versionNavigation.versions.find((v) => v.id === versionNavigation.latestId);
+  if (!latestVersion) return "";
+  const latestLabel = versionNavigation.latestLabel || latestVersion.label;
+  const currentLabel = versionNavigation.current.label;
+  const latestDocIds = versionNavigation.docIdsByVersion?.[latestVersion.id] || [];
+  const hasSamePage = latestDocIds.includes(currentDocument.id);
+  const currentOutput = path.posix.join(
+    versionNavigation.current.path || ".",
+    documentOutputPath(currentDocument),
+  );
+  const targetOutput = path.posix.join(
+    latestVersion.path || ".",
+    hasSamePage ? documentOutputPath(currentDocument) : "index.html",
+  );
+  const href = relativeOutputHref(currentOutput, targetOutput);
+  const noticeText = copy.oldVersionNotice
+    .replace("{current}", currentLabel)
+    .replace("{latest}", latestLabel);
+  const linkText = (hasSamePage ? copy.oldVersionSamePage : copy.oldVersionFallback)
+    .replace("{latest}", latestLabel);
+  return '<p class="notice version-notice" role="status">' +
+    escapeHtml(noticeText) + ' <a href="' + escapeAttribute(href) + '">' + escapeHtml(linkText) + "</a></p>";
 }
 
 function renderLocaleSwitcher(currentDocument, config, bilingualData) {
@@ -2245,6 +2290,7 @@ function renderHtmlDocument(document, documents, config, context) {
     "</header>",
     '<div class="article-grid">',
     '<div class="prose">',
+    renderVersionNotice(document, config, context.versionNavigation),
     document.fallback
       ? '<p class="notice fallback-notice" role="status">' +
         escapeHtml(
@@ -2268,29 +2314,54 @@ function renderHtmlDocument(document, documents, config, context) {
     "</main>",
   ].join("");
 
-  const searchIndex = documents.map((item) => ({
-    id: item.id,
-    title: item.title,
-    description: item.description,
-    type: item.type,
-    status: item.status,
-    tags: item.tags,
-    href: pageHref(document.id, item.id),
-    search: [
-      item.title,
-      item.description,
-      item.tags.join(" "),
-      item.sections
-        .map((section) => section.title + " " + section.text)
-        .join(" "),
-      [...context.diagramMap.values()]
-        .filter((diagram) => documentUsesDiagram(item, diagram.id))
-        .map((diagram) => [diagram.title, diagram.description, diagram.summary || "", JSON.stringify(diagram.data || {})].join(" "))
-        .join(" "),
-    ]
-      .join(" ")
-      .toLocaleLowerCase("pt-BR"),
-  }));
+  const searchIndex = documents.map((item) => {
+    const pageAliases = [...(item.aliases || []), ...(item.synonyms || [])];
+    const glossaryTerms = [];
+    if (config.glossary && typeof config.glossary === "object") {
+      const itemNorm = [
+        item.title,
+        item.description,
+        item.tags.join(" "),
+        item.sections.map((section) => section.title + " " + section.text).join(" "),
+      ].join(" ").toLocaleLowerCase("pt-BR");
+      for (const [canonical, synonyms] of Object.entries(config.glossary)) {
+        const group = [canonical, ...(Array.isArray(synonyms) ? synonyms : [])];
+        if (group.some((term) => itemNorm.includes(String(term).toLocaleLowerCase("pt-BR")))) {
+          glossaryTerms.push(...group);
+        }
+      }
+    }
+    return {
+      id: item.id,
+      title: item.title,
+      description: item.description,
+      type: item.type,
+      status: item.status,
+      tags: item.tags,
+      href: pageHref(document.id, item.id),
+      sections: item.sections.map((section) => ({
+        id: section.id,
+        title: section.title,
+        text: section.text,
+      })),
+      search: [
+        item.title,
+        item.description,
+        item.tags.join(" "),
+        pageAliases.join(" "),
+        glossaryTerms.join(" "),
+        item.sections
+          .map((section) => section.title + " " + section.text)
+          .join(" "),
+        [...context.diagramMap.values()]
+          .filter((diagram) => documentUsesDiagram(item, diagram.id))
+          .map((diagram) => [diagram.title, diagram.description, diagram.summary || "", JSON.stringify(diagram.data || {})].join(" "))
+          .join(" "),
+      ]
+        .join(" ")
+        .toLocaleLowerCase("pt-BR"),
+    };
+  });
 
   return [
     "<!DOCTYPE html>",

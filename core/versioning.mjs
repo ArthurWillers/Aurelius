@@ -118,11 +118,44 @@ async function copyDirectoryContents(source, destination) {
   }
 }
 
+async function collectVersionDocIds(versionSiteRoot, siteConfig) {
+  const baseDir = siteConfig.i18n
+    ? path.join(versionSiteRoot, "content", siteConfig.i18n.defaultLocale)
+    : path.join(versionSiteRoot, "content");
+  const ids = [];
+  async function walk(dir) {
+    let entries = [];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      if (error?.code === "ENOENT") return;
+      throw error;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else if (entry.isFile() && entry.name.endsWith(".md")) {
+        const raw = await readFile(full, "utf8");
+        const match = raw.match(/^---\r?\n[\s\S]*?^id\s*:\s*["']?([^\r\n"']+?)["']?\s*$[\s\S]*?\r?\n---/m);
+        if (match) ids.push(match[1].trim());
+      }
+    }
+  }
+  await walk(baseDir);
+  return ids;
+}
+
 export async function buildDocumentation({ site: siteArgument, checkOnly = process.argv.includes("--check"), json = false } = {}) {
   const site = await loadVersionedSite(siteArgument);
   if (!site.config.versioning) {
     return buildSiteDocumentation({ siteRoot: site.siteRoot, checkOnly, json });
   }
+
+  const docIdsByVersion = {};
+  for (const version of site.versions) {
+    docIdsByVersion[version.id] = await collectVersionDocIds(version.siteRoot, version.siteConfig);
+  }
+  const latestVersion = site.versions.find((version) => version.id === site.config.versioning.current);
 
   const versionReports = [];
   for (const version of site.versions) {
@@ -132,6 +165,9 @@ export async function buildDocumentation({ site: siteArgument, checkOnly = proce
       json: checkOnly && json,
       versionNavigation: {
         current: version,
+        latestId: site.config.versioning.current,
+        latestLabel: latestVersion?.label || site.config.versioning.current,
+        docIdsByVersion,
         language: site.config.language,
         versions: site.versions,
       },
