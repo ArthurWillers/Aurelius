@@ -48,13 +48,31 @@
     }).slice(0, 8);
   }
 
-  function renderResults(entries) {
+  function highlightText(value, query) {
+    var safe = escapeHtml(value);
+    var tokens = String(query || "").trim().split(/\s+/).filter(function (t) { return t.length >= 2; });
+    if (!tokens.length) return safe;
+    tokens.sort(function (a, b) { return b.length - a.length; });
+    var escaped = tokens.map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
+    var pattern = new RegExp("(" + escaped.join("|") + ")", "gi");
+    return safe.replace(pattern, "<mark>$1</mark>");
+  }
+
+  function renderResults(entries, query) {
     if (!results) return;
     selectedIndex = -1;
+    var trimmed = String(query || "").trim();
     if (!entries.length) {
-      results.innerHTML = "";
-      results.dataset.open = "false";
-      if (input) input.setAttribute("aria-expanded", "false");
+      if (trimmed) {
+        results.innerHTML = '<p class="search-empty" role="status">' +
+          escapeHtml(messages.searchEmpty || "No matching sections found.") + "</p>";
+        results.dataset.open = "true";
+        if (input) input.setAttribute("aria-expanded", "true");
+      } else {
+        results.innerHTML = "";
+        results.dataset.open = "false";
+        if (input) input.setAttribute("aria-expanded", "false");
+      }
       return;
     }
     results.innerHTML = entries.map(function (entry, itemIndex) {
@@ -63,8 +81,8 @@
       var href = section && section.id ? item.href + "#" + section.id : item.href;
       var headingLabel = section && section.title ? item.title + " › " + section.title : item.title;
       return '<a role="option" id="search-option-' + itemIndex + '" data-search-result href="' +
-        escapeHtml(href) + '"><strong>' + escapeHtml(headingLabel) + "</strong><span>" +
-        escapeHtml(item.description) + '</span><small>' + escapeHtml(item.type || messages.genericDocument || "document") +
+        escapeHtml(href) + '"><strong>' + highlightText(headingLabel, trimmed) + "</strong><span>" +
+        highlightText(item.description, trimmed) + '</span><small>' + escapeHtml(item.type || messages.genericDocument || "document") +
         (item.tags && item.tags.length ? " · " + escapeHtml(item.tags.join(", ")) : "") + "</small></a>";
     }).join("");
     results.dataset.open = "true";
@@ -85,25 +103,50 @@
   }
 
   if (input) {
-    input.addEventListener("input", function () { renderResults(rankedMatches(input.value)); });
+    input.addEventListener("input", function () { renderResults(rankedMatches(input.value), input.value); });
     input.addEventListener("keydown", function (event) {
       if (event.key === "ArrowDown") { event.preventDefault(); moveSelection(1); }
       else if (event.key === "ArrowUp") { event.preventDefault(); moveSelection(-1); }
       else if (event.key === "Enter" && selectedIndex >= 0 && results) {
         var selected = results.querySelectorAll("[data-search-result]")[selectedIndex];
         if (selected) selected.click();
-      } else if (event.key === "Escape") { input.value = ""; renderResults([]); input.blur(); }
+      } else if (event.key === "Escape") { input.value = ""; renderResults([], ""); input.blur(); }
     });
   }
 
   document.addEventListener("keydown", function (event) {
     if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase("pt-BR") === "k" && input) {
       event.preventDefault(); input.focus(); input.select();
+      return;
+    }
+    if (event.key === "/" && input && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      var tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+      if (tag !== "input" && tag !== "textarea" && tag !== "select" && !document.activeElement.isContentEditable) {
+        event.preventDefault(); input.focus();
+      }
     }
   });
   document.addEventListener("click", function (event) {
-    if (results && !event.target.closest(".search")) renderResults([]);
+    if (results && !event.target.closest(".search")) renderResults([], "");
   });
+
+  var themeToggle = document.querySelector("[data-theme-toggle]");
+  if (themeToggle) {
+    var syncThemeLabel = function () {
+      var isDark = document.documentElement.dataset.theme === "dark";
+      themeToggle.setAttribute("aria-pressed", isDark ? "true" : "false");
+      themeToggle.textContent = isDark
+        ? (messages.themeLight || "Light")
+        : (messages.themeDark || "Dark");
+    };
+    syncThemeLabel();
+    themeToggle.addEventListener("click", function () {
+      var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { window.localStorage.setItem("aurelius-theme", next); } catch (error) {}
+      syncThemeLabel();
+    });
+  }
 
   document.querySelectorAll("[data-nav-drawer]").forEach(function (drawer) {
     var key = "aurelius:nav:drawer";
