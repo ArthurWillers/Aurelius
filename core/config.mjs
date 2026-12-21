@@ -46,7 +46,9 @@ export function validateRawConfig(config) {
   }
   if (config.brand) {
     for (const field of ["title", "kicker", "name", "logoSource", "logoAlt"]) {
-      if (config.brand[field] !== undefined) assertString(config.brand[field], "brand." + field);
+      if (config.brand[field] === undefined) continue;
+      if (field === "title" && config.brand.title === "") continue;
+      assertString(config.brand[field], "brand." + field);
     }
   }
   if (config.framework) {
