@@ -66,6 +66,7 @@ import { buildSearchIndex } from "./search-index.mjs";
 import { evaluateView, readViews, renderViewHtml, renderViewMarkdown, resolveLiveRef } from "./views.mjs";
 import { runHooks } from "./hooks.mjs";
 import { buildTreeMap } from "./tree-map.mjs";
+import { loadOrBuildCachedIndex } from "./cache.mjs";
 
 const frameworkRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
@@ -3197,14 +3198,21 @@ async function build({
       ) + "\n",
       targetDir,
     );
-    await writeOutput(
-      path.posix.join("api", "search-index.json"),
-      JSON.stringify(
+    const cacheKey = targetConfig.i18n ? "search-index:" + targetConfig.language : "search-index:default";
+    const cachedIndex = await loadOrBuildCachedIndex({
+      siteRoot,
+      cacheKey,
+      documents: targetDocs,
+      config: targetConfig,
+      buildFn: () =>
         buildSearchIndex(targetDocs, {
           locale: targetConfig.i18n ? targetConfig.language : null,
           glossary: targetConfig.glossary || null,
         }),
-      ) + "\n",
+    });
+    await writeOutput(
+      path.posix.join("api", "search-index.json"),
+      JSON.stringify(cachedIndex.data) + "\n",
       targetDir,
     );
 
