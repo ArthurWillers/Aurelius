@@ -133,7 +133,7 @@ test("build emits human, Markdown, and agent-readable projections", async (conte
   assert.match(html, /Save as PDF/);
   assert.match(html, /Copy SVG/);
   assert.match(html, /View full diagram/);
-  assert.doesNotMatch(html, /Baixar \.md|Baixar SVG|data-theme|theme-toggle/);
+  assert.doesNotMatch(html, /Baixar \.md|Baixar SVG/);
   assert.match(html, /assets\/logo\.svg/);
   assert.match(diagramSvg, /<path[^>]+marker-end=/, "native connections have directional markers");
   const nativeBox = diagramSvg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);

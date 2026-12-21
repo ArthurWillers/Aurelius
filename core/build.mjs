@@ -2246,7 +2246,9 @@ function renderNavigation(currentDocument, documents, config, logoDataUrl, versi
       escapeHtml(config.brand.kicker || config.framework?.name || "aurelius") +
       "</span></a>",
     '<nav class="nav" aria-label="' + escapeAttribute(copy.primaryNavigation) + '">' + links + "</nav>",
-    '<div class="masthead-tools">', renderVersionSwitcher(currentDocument, versionNavigation), renderLocaleSwitcher(currentDocument, config, bilingualData), visibleRepositoryLink,
+    '<div class="masthead-tools">', renderVersionSwitcher(currentDocument, versionNavigation), renderLocaleSwitcher(currentDocument, config, bilingualData),
+    '<button type="button" class="theme-toggle" data-theme-toggle aria-label="' + escapeAttribute(copy.toggleTheme) + '" aria-pressed="false">' + escapeHtml(copy.toggleTheme) + '</button>',
+    visibleRepositoryLink,
     '<div class="search"><label class="sr-only" for="site-search">' + escapeHtml(copy.search) + '</label><input id="site-search" data-search-input type="search" autocomplete="off" placeholder="' + escapeAttribute(copy.searchPlaceholder) + '" aria-controls="site-search-results" aria-expanded="false"><kbd>⌘ K</kbd><div id="site-search-results" class="search-results" data-search-results role="listbox"></div></div>',
     "</div>",
     "</header>",
@@ -2299,6 +2301,22 @@ function renderSiteSidebar(currentDocument, documents, config) {
     escapeHtml(copy.documentationNavigation) + '</summary><nav aria-label="' + escapeAttribute(copy.documentationNavigation) + '">' + sections + '</nav></details></aside>';
 }
 
+function renderBreadcrumb(document, config) {
+  const copy = messages(config);
+  if (document.id === "home") return "";
+  const section = (config.navigation?.sections || []).find((sec) =>
+    navigationItemIds(sec.items || []).includes(document.id),
+  );
+  const parts = [
+    '<a href="' + escapeAttribute(pageHref(document.id, "home")) + '">' + escapeHtml(copy.home) + "</a>",
+  ];
+  if (section?.label) {
+    parts.push('<span aria-hidden="true">/</span><span>' + escapeHtml(section.label) + "</span>");
+  }
+  parts.push('<span aria-hidden="true">/</span><span aria-current="page">' + escapeHtml(document.title) + "</span>");
+  return '<nav class="breadcrumb" aria-label="' + escapeAttribute(copy.breadcrumb) + '">' + parts.join("") + "</nav>";
+}
+
 function renderHtmlDocument(document, documents, config, context) {
   const copy = messages(config);
   const hasMermaid = [...context.diagramMap.values()].some(
@@ -2310,6 +2328,7 @@ function renderHtmlDocument(document, documents, config, context) {
     renderSiteSidebar(document, documents, config),
     "<article>",
     '<header class="article-header">',
+    renderBreadcrumb(document, config),
     '<p class="eyebrow">' +
       escapeHtml(document.type) +
       " · " +
@@ -2425,6 +2444,7 @@ function renderHtmlDocument(document, documents, config, context) {
     renderRootVariables(config.colors),
     awaitReadPlaceholder,
     "</style>",
+    "<script>(function(){try{var t=localStorage.getItem('aurelius-theme');if(t==='dark'||t==='light'){document.documentElement.dataset.theme=t;}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches){document.documentElement.dataset.theme='dark';}}catch(e){}})();</script>",
     "</head>",
     "<body>",
     '<div class="reading-progress" data-reading-progress aria-hidden="true"></div>',

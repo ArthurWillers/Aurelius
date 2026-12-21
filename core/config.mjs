@@ -302,6 +302,11 @@ export function messages(config) {
         oldVersionNotice: "You are viewing documentation for version {current}. The latest version is {latest}.",
         oldVersionSamePage: "Open this page in {latest}",
         oldVersionFallback: "This page does not exist in {latest}. Open the {latest} home page.",
+        toggleTheme: "Theme",
+        themeLight: "Light",
+        themeDark: "Dark",
+        searchEmpty: "No matching sections found.",
+        breadcrumb: "Breadcrumb",
       }
     : {
         home: "Início", primaryNavigation: "Navegação principal", search: "Buscar", searchPlaceholder: "Buscar…",
@@ -333,5 +338,10 @@ export function messages(config) {
         oldVersionNotice: "Você está vendo a documentação da versão {current}. A versão atual é {latest}.",
         oldVersionSamePage: "Abrir esta página na {latest}",
         oldVersionFallback: "Esta página não existe na {latest}. Abrir a página inicial da {latest}.",
+        toggleTheme: "Tema",
+        themeLight: "Claro",
+        themeDark: "Escuro",
+        searchEmpty: "Nenhuma seção encontrada.",
+        breadcrumb: "Caminho",
       };
 }
