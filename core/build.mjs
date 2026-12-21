@@ -2253,9 +2253,11 @@ function renderNavigation(currentDocument, documents, config, logoDataUrl, versi
       escapeAttribute(logoDataUrl) +
       '" alt="' +
       escapeAttribute(config.brand.logoAlt) +
-      '"><span class="brand-title">' +
-      escapeHtml(config.brand.title || "Documentation") +
-      '</span><span class="brand-kicker">' +
+      '">' +
+      (config.brand.title === ""
+        ? ""
+        : '<span class="brand-title">' + escapeHtml(config.brand.title || "Documentation") + "</span>") +
+      '<span class="brand-kicker">' +
       escapeHtml(config.brand.kicker || config.framework?.name || "aurelius") +
       "</span></a>",
     '<nav class="nav" aria-label="' + escapeAttribute(copy.primaryNavigation) + '">' + links + "</nav>",
