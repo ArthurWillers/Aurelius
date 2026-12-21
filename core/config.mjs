@@ -134,6 +134,9 @@ export function validateRawConfig(config) {
   if (config.hooks !== undefined && !isRecord(config.hooks)) {
     throw new Error("Invalid config: `hooks` must be an object.");
   }
+  if (config.budget !== undefined && !isRecord(config.budget)) {
+    throw new Error("Invalid config: `budget` must be an object.");
+  }
   return config;
 }
 

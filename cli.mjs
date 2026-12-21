@@ -32,6 +32,7 @@ function usage() {
       "  aurelius read <id> --site <pasta> [--section <sec>] [--locale <loc>] [--max-tokens N] [--json]",
       "  aurelius schema --site <pasta> [--json]",
       "  aurelius mcp --site <pasta>",
+      "  aurelius agents-index --site <pasta>",
       "  aurelius skills <install|status|update> --site <pasta> [--target <dir>] [--json]",
       "  aurelius build --site <pasta>",
       "  aurelius dev --site <pasta> [--port 4173]",
@@ -202,6 +203,19 @@ async function runSchemaCommand() {
   writeSync(1, JSON.stringify(data, null, 2) + "\n");
 }
 
+async function runAgentsIndexCommand() {
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const tree = await queryTree({ siteRoot: site, responseFormat: "concise" });
+  const lines = [
+    `<!-- aurelius:agents-index site="${tree.siteTitle}" locale="${tree.locale}" -->`,
+    `Docs (${tree.documentCount} pages, ~${tree.totalEstimatedTokens} tokens). Prefer MCP tools (\`aurelius_tree\`, \`aurelius_search\`, \`aurelius_read\`) or \`dist/api/tree.json\` & \`dist/api/search-index.json\`.`,
+    "",
+    ...tree.nodes.slice(0, 40).map((n) => `- \`${n.id}\` (${n.type}/${n.status}, ~${n.estimatedTokens}t): ${n.summary || n.title}`),
+  ];
+  const output = lines.join("\n").slice(0, 3900) + "\n";
+  writeSync(1, output);
+}
+
 async function runMcpCommand() {
   const site = await resolveCurrentVersionSite(optionValue("--site"));
   startMcpServer({ siteRoot: site });
@@ -255,7 +269,9 @@ const action =
                       ? runSchemaCommand()
                       : command === "mcp"
                         ? runMcpCommand()
-                        : command === "build"
+                        : command === "agents-index"
+                          ? runAgentsIndexCommand()
+                          : command === "build"
           ? buildDocumentation({ site: optionValue("--site") })
           : command === "dev"
             ? developDocumentation()

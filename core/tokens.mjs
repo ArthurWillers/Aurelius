@@ -59,6 +59,62 @@ function detectInlineSvgBlocks(body) {
   return matches;
 }
 
+export function budgetBand(used, limit) {
+  if (!limit || limit <= 0) return "fits";
+  if (used > limit) return "exceeds";
+  if (used >= limit * 0.8) return "tight";
+  return "fits";
+}
+
+export function auditBudgetAndBlindNodes({ documents, totals, config }) {
+  const pageMaxTokens = Number(config?.budget?.pageMaxTokens) > 0 ? Number(config.budget.pageMaxTokens) : 2000;
+  const sectionMaxTokens = Number(config?.budget?.sectionMaxTokens) > 0 ? Number(config.budget.sectionMaxTokens) : 800;
+  const siteMaxTokens = Number(config?.budget?.siteMaxTokens) > 0 ? Number(config.budget.siteMaxTokens) : 50000;
+
+  const blindNodes = [];
+  const pages = [];
+
+  for (const doc of documents) {
+    const tokens = estimateTokens(doc.body || "");
+    const band = budgetBand(tokens, pageMaxTokens);
+    pages.push({ id: doc.id, estimatedTokens: tokens, limit: pageMaxTokens, band });
+
+    if (!String(doc.description || "").trim()) {
+      blindNodes.push({
+        kind: "missing-summary",
+        id: doc.id,
+        file: doc.sourcePath,
+        message: `Document "${doc.id}" has no one-line description summary.`,
+      });
+    }
+    for (const section of doc.sections || []) {
+      const secTokens = estimateTokens(section.markdown || section.text || "");
+      if (secTokens > sectionMaxTokens) {
+        blindNodes.push({
+          kind: "oversized-section",
+          id: doc.id,
+          sectionId: section.id,
+          file: doc.sourcePath,
+          estimatedTokens: secTokens,
+          limit: sectionMaxTokens,
+          message: `Section "${section.id}" in "${doc.id}" (~${secTokens} tokens) exceeds sectionMaxTokens (${sectionMaxTokens}).`,
+        });
+      }
+    }
+  }
+
+  return {
+    site: {
+      estimatedTokens: totals.siteEstimatedTokens,
+      limit: siteMaxTokens,
+      band: budgetBand(totals.siteEstimatedTokens, siteMaxTokens),
+    },
+    limits: { pageMaxTokens, sectionMaxTokens, siteMaxTokens },
+    pages,
+    blindNodes,
+  };
+}
+
 export function analyzeTokenCost({
   documents,
   diagrams,
@@ -154,6 +210,21 @@ export function analyzeTokenCost({
 
   waste.sort((left, right) => right.estimatedTokens - left.estimatedTokens || left.file.localeCompare(right.file));
 
+  const totals = {
+    documentsBytes,
+    documentsChars,
+    documentsEstimatedTokens,
+    llmsTxtBytes: llmsMetrics.bytes,
+    llmsTxtChars: llmsMetrics.chars,
+    llmsTxtEstimatedTokens: llmsMetrics.estimatedTokens,
+    manifestBytes: manifestMetrics.bytes,
+    manifestChars: manifestMetrics.chars,
+    manifestEstimatedTokens: manifestMetrics.estimatedTokens,
+    siteBytes,
+    siteChars,
+    siteEstimatedTokens,
+  };
+
   return {
     heuristic: "chars / " + CHARS_PER_TOKEN + " (rounded up)",
     documents: documentMetrics,
@@ -161,20 +232,8 @@ export function analyzeTokenCost({
       llmsTxt: llmsMetrics,
       manifestJson: manifestMetrics,
     },
-    totals: {
-      documentsBytes,
-      documentsChars,
-      documentsEstimatedTokens,
-      llmsTxtBytes: llmsMetrics.bytes,
-      llmsTxtChars: llmsMetrics.chars,
-      llmsTxtEstimatedTokens: llmsMetrics.estimatedTokens,
-      manifestBytes: manifestMetrics.bytes,
-      manifestChars: manifestMetrics.chars,
-      manifestEstimatedTokens: manifestMetrics.estimatedTokens,
-      siteBytes,
-      siteChars,
-      siteEstimatedTokens,
-    },
+    totals,
+    budget: auditBudgetAndBlindNodes({ documents, totals, config }),
     topConsumers,
     waste,
   };
