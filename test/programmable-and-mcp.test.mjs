@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const projectRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const productDocsExample = path.join(projectRoot, "examples", "product-docs");
+const bilingualExample = path.join(projectRoot, "examples", "bilingual-docs");
+
+function runCli(...args) {
+  return spawnSync(process.execPath, ["cli.mjs", ...args], {
+    cwd: projectRoot,
+    encoding: "utf8",
+  });
+}
+
+async function makeTempSite(config, docs) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "aurelius-p4-"));
+  await mkdir(path.join(dir, "assets"), { recursive: true });
+  await mkdir(path.join(dir, "content"), { recursive: true });
+  await mkdir(path.join(dir, "diagrams"), { recursive: true });
+  await writeFile(
+    path.join(dir, "assets", "logo.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+  );
+  await writeFile(
+    path.join(dir, "site.config.json"),
+    JSON.stringify({
+      siteTitle: "Programmable Test",
+      language: "en",
+      outputDirectory: "dist",
+      brand: { title: "Test", logoSource: "assets/logo.svg", logoAlt: "Logo" },
+      navigation: { primary: Object.keys(docs).map((f) => f.replace(/\.md$/, "")), sections: [{ label: "Docs", items: Object.keys(docs).map((f) => f.replace(/\.md$/, "")) }] },
+      ...config,
+    }),
+  );
+  for (const [name, content] of Object.entries(docs)) {
+    await writeFile(path.join(dir, "content", name), content, "utf8");
+  }
+  return dir;
+}
+
+function sendMcpSession(siteDir, messages) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["cli.mjs", "mcp", "--site", siteDir], {
+      cwd: projectRoot,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const responses = [];
+    let buffer = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      const lines = buffer.split("\n");
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        responses.push(JSON.parse(line));
+      }
+      if (responses.length >= messages.filter((m) => m.id !== undefined).length) {
+        child.kill();
+      }
+    });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", () => resolve({ responses, stderr }));
+    for (const msg of messages) {
+      child.stdin.write(JSON.stringify(msg) + "\n");
+    }
+    child.stdin.end();
+  });
+}
+
+test("schema types validate decision/question/proposal invariants and aurelius new scaffolds templates", async () => {
+  const siteDir = await makeTempSite({
+    types: { decision: true, question: true, proposal: true },
+  }, {
+    "adr-1.md": "---\nid: adr-1\ntitle: Old ADR\ndescription: Old.\ntype: decision\nstatus: superseded\nvisibility: public\n---\n\n## Context\n\nCtx.\n\n## Decision\n\nDec.\n\n## Consequences\n\nCons.\n",
+    "q-1.md": "---\nid: q-1\ntitle: Open question\ndescription: Q.\ntype: question\nstatus: closed\nvisibility: public\n---\n\n## Question\n\nQ?\n\n## Options\n\nA/B\n\n## Resolution\n\nDone.\n",
+  });
+  try {
+    const check = JSON.parse(runCli("check", "--site", siteDir, "--json").stdout);
+    assert.equal(check.ok, false);
+    assert.ok(check.issues.some((i) => i.code === "decision-missing-supersession"));
+    assert.ok(check.issues.some((i) => i.code === "question-missing-resolution"));
+
+    const newRes = runCli("new", "proposal", "rfc-1", "--site", siteDir, "--title", "RFC 1");
+    assert.equal(newRes.status, 0, newRes.stderr);
+    const created = await readFile(path.join(siteDir, "content", "rfc-1.md"), "utf8");
+    assert.match(created, /type: proposal/);
+    assert.match(created, /## Drawbacks/);
+    assert.match(created, /<!-- TODO:/);
+
+    const checkAfterNew = JSON.parse(runCli("check", "--site", siteDir, "--json").stdout);
+    assert.ok(checkAfterNew.issues.some((i) => i.code === "unfilled-template"));
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test("declarative rules trigger with closed operators and reject unknown operators", async () => {
+  const siteDir = await makeTempSite({
+    rules: [
+      {
+        id: "require-source-refs",
+        targetType: "guide",
+        when: { field: "sourceRefs", op: "exists", value: false },
+        severity: "error",
+        message: "Guides must list source_refs.",
+      },
+    ],
+  }, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: guide\nstatus: active\nvisibility: public\n---\n\nHello.\n",
+  });
+  try {
+    const check = JSON.parse(runCli("check", "--site", siteDir, "--json").stdout);
+    assert.equal(check.ok, false);
+    assert.ok(check.issues.some((i) => i.code === "rule-require-source-refs"));
+
+    // Invalid operator rejected at config load time
+    const badSite = await makeTempSite({
+      rules: [{ id: "bad", when: { field: "status", op: "eval_js", value: "1" } }],
+    }, {
+      "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+    });
+    try {
+      const badRes = runCli("check", "--site", badSite, "--json");
+      assert.equal(badRes.status, 1);
+      assert.match(badRes.stdout, /unknown operator/);
+    } finally {
+      await rm(badSite, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test("hooks veto beforeBuild when opted-in and preserve build output on non-veto afterBuild failure", async () => {
+  const vetoSite = await makeTempSite({
+    hooks: {
+      beforeBuild: [{ command: "echo vetoed && exit 2", veto: true }],
+    },
+  }, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+  });
+  const afterSite = await makeTempSite({
+    hooks: {
+      afterBuild: [{ command: "echo post-fail && exit 1" }],
+    },
+  }, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+  });
+  try {
+    const vetoRes = runCli("build", "--site", vetoSite);
+    assert.equal(vetoRes.status, 1);
+    assert.match(vetoRes.stderr, /vetoed/);
+
+    const afterRes = runCli("build", "--site", afterSite);
+    assert.equal(afterRes.status, 0);
+    assert.match(afterRes.stderr, /post-fail/);
+    const built = await readFile(path.join(afterSite, "dist", "index.html"), "utf8");
+    assert.match(built, /Home/);
+  } finally {
+    await rm(vetoSite, { recursive: true, force: true });
+    await rm(afterSite, { recursive: true, force: true });
+  }
+});
+
+test("stdio MCP server exposes 5 read-only tools and handles all 5 calls against real examples", async () => {
+  const { responses } = await sendMcpSession(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+    { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "aurelius_tree", arguments: { locale: "en" } } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "aurelius_search", arguments: { query: "acerto", locale: "pt-BR" } } },
+    { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: ["settlement"], locale: "en", max_tokens: 20 } } },
+    { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "aurelius_schema", arguments: {} } },
+    { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+  ]);
+
+  const toolsList = responses.find((r) => r.id === 2).result.tools;
+  assert.equal(toolsList.length, 5);
+  assert.deepEqual(
+    toolsList.map((t) => t.name).sort(),
+    ["aurelius_check", "aurelius_read", "aurelius_schema", "aurelius_search", "aurelius_tree"],
+  );
+  assert.ok(toolsList.every((t) => t.annotations.readOnlyHint === true && t.annotations.idempotentHint === true));
+
+  const treeData = JSON.parse(responses.find((r) => r.id === 3).result.content[0].text);
+  assert.equal(treeData.locale, "en");
+  assert.ok(treeData.nodes.some((n) => n.id === "settlement" && n.is_fallback === true));
+
+  const searchData = JSON.parse(responses.find((r) => r.id === 4).result.content[0].text);
+  assert.ok(searchData.results.some((r) => r.doc === "settlement" && r.section === "flow"));
+
+  const readData = JSON.parse(responses.find((r) => r.id === 5).result.content[0].text);
+  assert.equal(readData.documents[0].is_fallback, true);
+  assert.equal(readData.truncated, true);
+  assert.match(readData.hint, /max_tokens/);
+
+  const schemaData = JSON.parse(responses.find((r) => r.id === 6).result.content[0].text);
+  assert.equal(schemaData.apiVersion, 1);
+
+  const checkData = JSON.parse(responses.find((r) => r.id === 7).result.content[0].text);
+  assert.ok(Array.isArray(checkData.issues));
+
+  // Symmetric CLI JSON works identically
+  const cliSchema = JSON.parse(runCli("schema", "--site", productDocsExample).stdout);
+  assert.equal(cliSchema.apiVersion, 1);
+  assert.deepEqual(cliSchema.types, {});
+});
+
+test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
+  const siteDir = await makeTempSite({
+    types: { decision: true, question: true, proposal: true },
+  }, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+  });
+  try {
+    const installRes = JSON.parse(runCli("skills", "install", "--site", siteDir, "--json").stdout);
+    assert.equal(installRes.results.length, 4);
+    assert.ok(installRes.results.every((r) => r.action === "installed"));
+
+    // Edit one skill locally
+    const decisionSkill = path.join(siteDir, ".agents", "skills", "aurelius-decision", "SKILL.md");
+    await writeFile(decisionSkill, (await readFile(decisionSkill, "utf8")) + "\nCustom team note.\n", "utf8");
+
+    const status = JSON.parse(runCli("skills", "status", "--site", siteDir, "--json").stdout);
+    assert.equal(status.skills.find((s) => s.name === "aurelius-decision").state, "edited");
+    assert.equal(status.skills.find((s) => s.name === "aurelius-question").state, "installed");
+
+    const updateRes = JSON.parse(runCli("skills", "update", "--site", siteDir, "--json").stdout);
+    assert.equal(updateRes.results.find((r) => r.name === "aurelius-decision").action, "skipped-edited");
+    assert.match(await readFile(decisionSkill, "utf8"), /Custom team note/);
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
