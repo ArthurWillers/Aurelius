@@ -7,6 +7,7 @@ import { backlinksForDocument, initializeDocumentation, issueFromError, syncI18n
 import { resolvePageTypes, scaffoldPageFromSchema } from "./core/schema-types.mjs";
 import { normalizedConfig } from "./core/config.mjs";
 import { queryRead, querySchema, querySearch, queryTree, startMcpServer } from "./core/mcp.mjs";
+import { installSkills, skillsStatus } from "./core/skills.mjs";
 import { buildDocumentation, resolveCurrentVersionSite } from "./core/versioning.mjs";
 import { developDocumentation } from "./core/dev.mjs";
 import { initializeVisual, listVisualTypes } from "./core/scaffold.mjs";
@@ -31,6 +32,7 @@ function usage() {
       "  aurelius read <id> --site <pasta> [--section <sec>] [--locale <loc>] [--max-tokens N] [--json]",
       "  aurelius schema --site <pasta> [--json]",
       "  aurelius mcp --site <pasta>",
+      "  aurelius skills <install|status|update> --site <pasta> [--target <dir>] [--json]",
       "  aurelius build --site <pasta>",
       "  aurelius dev --site <pasta> [--port 4173]",
       "  aurelius i18n sync --site <pasta> [--doc <id>] [--locale <locale>] [--section <id>]",
@@ -206,12 +208,36 @@ async function runMcpCommand() {
   return new Promise(() => {});
 }
 
+async function runSkillsCommand() {
+  const subcommand = process.argv[3] || "status";
+  if (!["install", "status", "update"].includes(subcommand)) {
+    return Promise.reject(new Error("Unknown skills subcommand: " + subcommand + "\n\nUse install, status, or update."));
+  }
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const config = normalizedConfig(JSON.parse(await readFile(path.join(site, "site.config.json"), "utf8")));
+  const targetDir = optionValue("--target") || null;
+  const result = subcommand === "status"
+    ? await skillsStatus({ siteRoot: site, targetDir, config })
+    : await installSkills({ siteRoot: site, targetDir, config, updateOnly: subcommand === "update" });
+  if (jsonOutput) {
+    writeSync(1, JSON.stringify(result, null, 2) + "\n");
+    return;
+  }
+  if (subcommand === "status") {
+    for (const s of result.skills) console.log(`- ${s.name}: ${s.state} (${s.file})`);
+  } else {
+    for (const r of result.results) console.log(`- ${r.name}: ${r.action} (${r.file})`);
+  }
+}
+
 const action =
   command === "init"
     ? initializeDocumentation(process.argv[3])
     : command === "new"
       ? runNewCommand()
-      : command === "i18n"
+      : command === "skills"
+        ? runSkillsCommand()
+        : command === "i18n"
         ? runI18nCommand()
         : command === "visual"
           ? runVisualCommand()
