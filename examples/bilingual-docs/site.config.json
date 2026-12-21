@@ -1,0 +1,33 @@
+{
+  "siteTitle": "Bilingual Docs Example",
+  "siteDescription": "Minimal bilingual Aurelius example with pt-BR/en fallback and glossary search.",
+  "language": "pt-BR",
+  "outputDirectory": "dist",
+  "i18n": {
+    "defaultLocale": "pt-BR",
+    "locales": ["pt-BR", "en"],
+    "labels": {
+      "pt-BR": "Português",
+      "en": "English"
+    }
+  },
+  "glossary": {
+    "settlement": ["acerto", "liquidacao"]
+  },
+  "brand": {
+    "title": "Bilingual Docs",
+    "kicker": "example",
+    "name": "Bilingual Docs Example",
+    "logoSource": "assets/logo.svg",
+    "logoAlt": "Bilingual Docs logo"
+  },
+  "navigation": {
+    "primary": ["home", "settlement"],
+    "sections": [
+      {
+        "label": "Docs",
+        "items": ["home", "settlement"]
+      }
+    ]
+  }
+}

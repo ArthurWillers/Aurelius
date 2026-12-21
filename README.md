@@ -106,6 +106,42 @@ Set English interface copy explicitly:
 
 Write `siteTitle`, `brand`, footer text, and navigation labels in the language you want readers to see.
 
+## Bilingual documentation (i18n)
+
+To publish mirrored content in multiple locales (for example `pt-BR` and `en`) with automatic fallback, per-locale search indexes, `llms.txt` per language, and translation parity checks:
+
+1. Declare `i18n` in `site.config.json`:
+
+```json
+{
+  "i18n": {
+    "defaultLocale": "pt-BR",
+    "locales": ["pt-BR", "en"],
+    "labels": {
+      "pt-BR": "Português",
+      "en": "English"
+    }
+  }
+}
+```
+
+2. Mirror your Markdown files under `content/<locale>/` using the same document `id` across languages. Keep explicit heading anchors (`## Title {#overview}`) identical between locales.
+3. Pages missing in a secondary locale automatically fall back to `defaultLocale` with a visible notice (never 404). To intentionally keep a page in the default locale only, add `i18n: source-only` to its frontmatter. Never set `draft: true` on a translation.
+4. Track translation parity with `.aurelius/i18n-lock.json`:
+
+```bash
+# Mark translated pages as synced with the current defaultLocale source
+npx --no-install aurelius i18n sync --site docs
+
+# Absorb typo or minor source edits without re-translating
+npx --no-install aurelius i18n ack --site docs --doc home
+```
+
+5. Run `aurelius check --site docs --json` to inspect missing, stale, orphan, draft, or heading-ID mismatch issues.
+6. Optionally declare a `glossary` in `site.config.json` (e.g. `{ "settlement": ["acerto", "liquidacao"] }`) or `aliases`/`synonyms` in page frontmatter so search resolves technical terms directly to sections.
+
+A complete bilingual example lives in `examples/bilingual-docs/`. Single-language sites without `i18n` continue to work unchanged.
+
 ## Site structure
 
 ```text

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "defaultLocale": "pt-BR",
+  "pages": {
+    "home": {
+      "sourceHash": "72038f9e6cbf345b11cb2ac817e092b826a0a600d0b4b443543c324730a69a6d",
+      "translations": {
+        "en": {
+          "syncedSourceHash": "72038f9e6cbf345b11cb2ac817e092b826a0a600d0b4b443543c324730a69a6d",
+          "updatedAt": "2026-12-21T14:46:43.578Z"
+        }
+      }
+    },
+    "settlement": {
+      "sourceHash": "9a28b1f97b1756cb8ec4b5eb1cdfec232520773afd48bb63344eb81c0b9a5960",
+      "translations": {}
+    }
+  }
+}
