@@ -63,6 +63,7 @@ import { applyIssueSeverities, createValidationIssue, findBacklinks, validate } 
 import { checkI18nParity, readI18nLock, updateI18nLock } from "./i18n.mjs";
 import { analyzeTokenCost, estimateTokens, formatTokenReport } from "./tokens.mjs";
 import { buildSearchIndex } from "./search-index.mjs";
+import { evaluateView, readViews, renderViewHtml, renderViewMarkdown, resolveLiveRef } from "./views.mjs";
 
 const frameworkRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
@@ -1507,6 +1508,10 @@ function linkAttributes(href) {
 
 function renderInline(text, document, documentMap) {
   let result = escapeHtml(text);
+  result = result.replace(/\{\{ref:([^}]+)\}\}/g, (match, expr) => {
+    const resolved = resolveLiveRef(expr, documentMap, { format: "html", fromDocId: document.id, pageHref });
+    return resolved || match;
+  });
   result = result.replace(
     /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
     (_, targetWithAnchor, label) => {
@@ -1685,6 +1690,18 @@ function renderMarkdown(document, context) {
       closeParagraph();
       closeList();
       result.push(renderRendererGallery());
+      continue;
+    }
+
+    const viewToken = line.trim().match(/^\{\{view:([^}]+)\}\}$/);
+    if (viewToken) {
+      closeParagraph();
+      closeList();
+      const view = context.viewMap?.get(viewToken[1].trim());
+      if (view) {
+        const rows = evaluateView(view, [...context.documentMap.values()]);
+        result.push(renderViewHtml(view, rows, document.id, pageHref));
+      }
       continue;
     }
 
@@ -1998,6 +2015,17 @@ function markdownForCopy(document, context) {
     : body);
   return replaceTokensOutsideCode(source, (line) => {
     if (line.trim() === "{{renderer-gallery}}") return rendererGalleryMarkdown();
+    const viewToken = line.trim().match(/^\{\{view:([^}]+)\}\}$/);
+    if (viewToken) {
+      const view = context.viewMap?.get(viewToken[1].trim());
+      if (!view) return line;
+      const rows = evaluateView(view, [...context.documentMap.values()]);
+      return renderViewMarkdown(view, rows);
+    }
+    line = line.replace(/\{\{ref:([^}]+)\}\}/g, (match, expr) => {
+      const resolved = resolveLiveRef(expr, context.documentMap, { format: "markdown" });
+      return resolved || match;
+    });
     const token = line.trim().match(/^\{\{(diagram|canvas):([^}]+)}}$/);
     if (!token) return line;
     const kind = token[1];
@@ -2759,11 +2787,12 @@ async function build({
   await assertSafeOutputDirectory(runtimeDirectory);
 
   const bilingualData = config.i18n ? await readBilingualDocuments(config) : null;
-  const [documents, diagrams, siteCss, rawSiteJs, diagramCss, mermaidJs, editorialMermaidJs, geometryJs, viewportJs] = await Promise.all([
+  const [documents, diagrams, viewMap, siteCss, rawSiteJs, diagramCss, mermaidJs, editorialMermaidJs, geometryJs, viewportJs] = await Promise.all([
     bilingualData
       ? Promise.resolve(bilingualData.effectiveByLocale.get(config.i18n.defaultLocale) || [])
       : readDocuments(),
     readDiagrams(),
+    readViews(siteRoot),
     readFile(path.join(runtimeDirectory, "site.css"), "utf8"),
     readFile(path.join(runtimeDirectory, "site.js"), "utf8"),
     readFile(path.join(runtimeDirectory, "diagram.css"), "utf8"),
@@ -2792,6 +2821,7 @@ async function build({
   const tokenContext = {
     documentMap: new Map(documents.map((document) => [document.id, document])),
     diagramMap: new Map(diagrams.map((diagram) => [diagram.id, diagram])),
+    viewMap,
     colors: config.colors,
     config,
     logoDataUrl,
@@ -2933,6 +2963,7 @@ async function build({
     const context = {
       documentMap,
       diagramMap,
+      viewMap,
       colors: targetConfig.colors,
       config: targetConfig,
       logoDataUrl,
