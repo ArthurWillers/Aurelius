@@ -22,7 +22,12 @@ jobs:
         run: npm ci
       - name: Verify release contents
         run: npm pack --dry-run
-      - name: Create release notes and GitHub Release
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" --generate-notes --title "Aurelius ${GITHUB_REF_NAME}"
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release edit "${GITHUB_REF_NAME}" --target "${GITHUB_SHA}" --title "Aurelius ${GITHUB_REF_NAME}"
+          else
+            gh release create "${GITHUB_REF_NAME}" --generate-notes --title "Aurelius ${GITHUB_REF_NAME}"
+          fi
