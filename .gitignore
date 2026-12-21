@@ -7,7 +7,7 @@ pnpm-debug.log*
 
 # Generated documentation, coverage, and packaged artifacts
 dist/
-.aurelius/index-cache.json
+**/.aurelius/index-cache.json
 coverage/
 .nyc_output/
 *.tgz
