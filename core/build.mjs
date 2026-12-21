@@ -1799,6 +1799,9 @@ function renderMarkdown(document, context) {
       const level = heading[1].length;
       const { text: headingText, explicitId } = parseHeadingTextAndId(heading[2]);
       const id = explicitId || nextHeadingSlug(plainHeading(headingText));
+      const anchorLink = level >= 2
+        ? ' <a class="heading-anchor" href="#' + escapeAttribute(id) + '" aria-label="' + escapeAttribute(messages(context.config).headingLink) + '">#</a>'
+        : "";
       result.push(
         "<h" +
           level +
@@ -1806,6 +1809,7 @@ function renderMarkdown(document, context) {
           escapeAttribute(id) +
           '">' +
           renderInline(headingText, document, context.documentMap) +
+          anchorLink +
           "</h" +
           level +
           ">",
@@ -1962,11 +1966,13 @@ function renderMachineLinks(document, config) {
 }
 
 function renderDocumentSidebar(document, context) {
+  const copy = messages(context.config);
   return [
     '<aside class="document-sidebar">',
     renderTableOfContents(document, context.config),
     renderMetadata(document, context),
     renderMachineLinks(document, context.config),
+    '<a class="back-to-top" href="#top">' + escapeHtml(copy.backToTop) + "</a>",
     "</aside>",
   ].join("");
 }
@@ -2228,6 +2234,7 @@ function renderNavigation(currentDocument, documents, config, logoDataUrl, versi
         '<a href="' +
         escapeAttribute(pageHref(currentDocument.id, document.id)) +
         '"' +
+        (document.description ? ' title="' + escapeAttribute(document.description) + '"' : "") +
         current +
         ">" +
         escapeHtml(navigationLabel(document)) +
@@ -2282,6 +2289,7 @@ function renderSiteSidebar(currentDocument, documents, config) {
           '">' + escapeHtml(copy.untranslatedBadge) + "</span>"
         : "";
       return '<a href="' + escapeAttribute(pageHref(currentDocument.id, document.id)) + '"' +
+        (document.description ? ' title="' + escapeAttribute(document.description) + '"' : "") +
         (document.id === currentDocument.id ? ' aria-current="page"' : "") + '>' +
         escapeHtml(navigationLabel(document)) + fallbackBadge + "</a>";
     }
@@ -2337,6 +2345,24 @@ function renderHtmlDocument(document, documents, config, context) {
       escapeHtml(document.type) +
       " · " +
       escapeHtml(document.status) +
+      " · " +
+      escapeHtml(
+        copy.readingTime.replace(
+          "{min}",
+          String(
+            Math.max(
+              1,
+              Math.ceil(
+                String(document.body || "")
+                  .replace(/```[\s\S]*?```/g, " ")
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean).length / 220,
+              ),
+            ),
+          ),
+        ),
+      ) +
       "</p>",
     "<h1>" + escapeHtml(document.title) + "</h1>",
     '<p class="lede">' + escapeHtml(document.description) + "</p>",
@@ -2452,7 +2478,7 @@ function renderHtmlDocument(document, documents, config, context) {
     "</head>",
     "<body>",
     '<div class="reading-progress" data-reading-progress aria-hidden="true"></div>',
-    '<div class="shell">',
+    '<div class="shell" id="top">',
     renderNavigation(document, documents, config, context.logoDataUrl, context.versionNavigation, context.bilingualData),
     article,
     '<footer class="footer"><span>' +

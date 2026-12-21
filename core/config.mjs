@@ -2,7 +2,7 @@ import { validateRulesConfig } from "./rules.mjs";
 
 export const starterColors = {
   paper: "#faf8f8", paper2: "#f1eeee", ink: "#2b2b2b", muted: "#4e4e4e",
-  soft: "#777777", rule: "rgba(43, 43, 43, 0.14)", accent: "#84a59d",
+  soft: "#636363", rule: "rgba(43, 43, 43, 0.14)", accent: "#84a59d",
   accentTint: "rgba(132, 165, 157, 0.16)", link: "#284b63",
 };
 
@@ -321,6 +321,9 @@ export function messages(config) {
         themeDark: "Dark",
         searchEmpty: "No matching sections found.",
         breadcrumb: "Breadcrumb",
+        readingTime: "{min} min read",
+        headingLink: "Link to section",
+        backToTop: "Back to top ↑",
       }
     : {
         home: "Início", primaryNavigation: "Navegação principal", search: "Buscar", searchPlaceholder: "Buscar…",
@@ -357,5 +360,8 @@ export function messages(config) {
         themeDark: "Escuro",
         searchEmpty: "Nenhuma seção encontrada.",
         breadcrumb: "Caminho",
+        readingTime: "{min} min de leitura",
+        headingLink: "Link para esta seção",
+        backToTop: "Voltar ao topo ↑",
       };
 }
