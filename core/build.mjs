@@ -64,6 +64,7 @@ import { checkI18nParity, readI18nLock, updateI18nLock } from "./i18n.mjs";
 import { analyzeTokenCost, estimateTokens, formatTokenReport } from "./tokens.mjs";
 import { buildSearchIndex } from "./search-index.mjs";
 import { evaluateView, readViews, renderViewHtml, renderViewMarkdown, resolveLiveRef } from "./views.mjs";
+import { runHooks } from "./hooks.mjs";
 
 const frameworkRoot = path.resolve(
   fileURLToPath(new URL("..", import.meta.url)),
@@ -2849,6 +2850,9 @@ async function build({
   };
 
   if (checkOnly && json) {
+    const hookResults = [
+      ...runHooks("beforeCheck", config, { siteRoot, outputDirectory }),
+    ];
     let issues = await validate(documents, diagrams, config, siteRoot, { collect: true });
     let i18nReport = null;
     if (bilingualData) {
@@ -2896,6 +2900,7 @@ async function build({
         });
       }
     }
+    hookResults.push(...runHooks("afterCheck", config, { siteRoot, outputDirectory }));
     return {
       ok: errorCount === 0,
       issues,
@@ -2906,12 +2911,14 @@ async function build({
         errorCount,
         warningCount,
       },
+      ...(hookResults.length ? { hooks: hookResults } : {}),
       ...(i18nReport ? { i18n: i18nReport } : {}),
       tokens,
     };
   }
 
   if (checkOnly) {
+    runHooks("beforeCheck", config, { siteRoot, outputDirectory });
     let issues = await validate(documents, diagrams, config, siteRoot, { collect: true });
     let i18nReport = null;
     if (bilingualData) {
@@ -2956,8 +2963,11 @@ async function build({
       }
     }
     console.log(formatTokenReport(tokens));
+    runHooks("afterCheck", config, { siteRoot, outputDirectory });
     return;
   }
+
+  runHooks("beforeBuild", config, { siteRoot, outputDirectory });
 
   {
     const buildIssues = applyIssueSeverities(
@@ -3323,6 +3333,7 @@ async function build({
   console.log(
     "Documentation built in " + path.relative(process.cwd(), outputDirectory),
   );
+  runHooks("afterBuild", config, { siteRoot, outputDirectory });
 }
 
 export async function syncI18n({ siteArgument, docId = null, locale = null, sectionId = null, ack = false }) {

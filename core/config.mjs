@@ -131,6 +131,9 @@ export function validateRawConfig(config) {
   if (config.rules !== undefined) {
     validateRulesConfig(config.rules);
   }
+  if (config.hooks !== undefined && !isRecord(config.hooks)) {
+    throw new Error("Invalid config: `hooks` must be an object.");
+  }
   return config;
 }
 
