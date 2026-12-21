@@ -2485,7 +2485,9 @@ function renderHtmlDocument(document, documents, config, context) {
       escapeHtml(config.footer?.left || copy.staticDocumentation) +
       "</span><span>" +
       escapeHtml(config.footer?.right || copy.sourceForReaders) +
-      "</span></footer>",
+      ' · <span class="aurelius-version">' +
+      escapeHtml((config.framework?.name || "Aurelius") + (config.framework?.version ? " v" + config.framework.version : "")) +
+      "</span></span></footer>",
     "</div>",
     "<script>window.__SEARCH_INDEX__ = " +
       scriptSafeJson(searchIndex) +

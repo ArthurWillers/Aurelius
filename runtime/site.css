@@ -2032,6 +2032,30 @@ html {
     --link: #8ab4d6;
     color-scheme: dark;
   }
+
+  :root:not([data-theme="light"]) .mermaid-shell {
+    --dd-paper: #161618;
+    --dd-paper-2: #1f1f22;
+    --dd-ink: #ebe9e6;
+    --dd-muted: #b5b2ac;
+    --dd-soft: #8b8882;
+    --dd-rule: rgba(235, 233, 230, 0.14);
+    --dd-rule-solid: #3a3a40;
+    --dd-accent: #eb6c36;
+    --dd-accent-tint: rgba(235, 108, 54, 0.16);
+  }
+}
+
+:root[data-theme="dark"] .mermaid-shell {
+  --dd-paper: #161618;
+  --dd-paper-2: #1f1f22;
+  --dd-ink: #ebe9e6;
+  --dd-muted: #b5b2ac;
+  --dd-soft: #8b8882;
+  --dd-rule: rgba(235, 233, 230, 0.14);
+  --dd-rule-solid: #3a3a40;
+  --dd-accent: #eb6c36;
+  --dd-accent-tint: rgba(235, 108, 54, 0.16);
 }
 
 html, body {
