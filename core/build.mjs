@@ -3357,6 +3357,26 @@ export async function syncI18n({ siteArgument, docId = null, locale = null, sect
   }
 }
 
+export async function loadSiteSnapshot({ siteArgument, locale = null }) {
+  const previousRoot = siteRoot;
+  const previousContent = contentDirectory;
+  try {
+    siteRoot = path.resolve(process.cwd(), siteArgument);
+    contentDirectory = path.join(siteRoot, "content");
+    const config = normalizedConfig(await readJson(path.join(siteRoot, "site.config.json")));
+    const bilingualData = config.i18n ? await readBilingualDocuments(config) : null;
+    const activeLocale = config.i18n ? (locale || config.i18n.defaultLocale) : config.language;
+    const documents = bilingualData
+      ? bilingualData.effectiveByLocale.get(activeLocale) || []
+      : await readDocuments();
+    const views = await readViews(siteRoot);
+    return { siteRoot, config, locale: activeLocale, documents, bilingualData, views };
+  } finally {
+    siteRoot = previousRoot;
+    contentDirectory = previousContent;
+  }
+}
+
 export async function backlinksForDocument({ siteArgument, targetId }) {
   if (!siteArgument || !targetId) {
     throw new Error("Specify a document and site: aurelius backlinks <docId> --site path/to/site");

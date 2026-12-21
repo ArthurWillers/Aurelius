@@ -142,6 +142,31 @@ npx --no-install aurelius i18n ack --site docs --doc home
 
 A complete bilingual example lives in `examples/bilingual-docs/`. Single-language sites without `i18n` continue to work unchanged.
 
+## MCP server (read-only stdio)
+
+Aurelius ships a read-only stdio JSON-RPC 2.0 MCP server with 5 tools sharing the same `core/` APIs as the CLI:
+
+- `aurelius_tree` — documentation tree with types, status, translation fallback flags, and estimated tokens per node
+- `aurelius_search` — compact inverted index search with diacritic folding, aliases/glossary synonyms, and token costs
+- `aurelius_read` — read 1–8 pages or sections in clean Markdown with `max_tokens` cap and truncation hint
+- `aurelius_schema` — declared page types, rules, views, i18n config, and glossary
+- `aurelius_check` — structured validation and translation parity diagnostics
+
+Example MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "aurelius": {
+      "command": "npx",
+      "args": ["--no-install", "aurelius", "mcp", "--site", "docs"]
+    }
+  }
+}
+```
+
+Symmetric CLI JSON equivalents: `aurelius tree --json`, `aurelius search <query> --json`, `aurelius read <id> [--section <sec>] --json`, `aurelius schema --json`, and `aurelius check --json`.
+
 ## Site structure
 
 ```text

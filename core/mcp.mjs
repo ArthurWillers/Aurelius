@@ -1,0 +1,377 @@
+import readline from "node:readline";
+import { loadSiteSnapshot } from "./build.mjs";
+import { buildDocumentation } from "./versioning.mjs";
+import { buildSearchIndex, lookupSearchIndex, normalizeQueryTerm } from "./search-index.mjs";
+import { estimateTokens, CHARS_PER_TOKEN } from "./tokens.mjs";
+import { resolvePageTypes } from "./schema-types.mjs";
+import { stripAudienceBlocks } from "./content.mjs";
+
+const READ_ONLY_ANNOTATIONS = Object.freeze({
+  readOnlyHint: true,
+  idempotentHint: true,
+  destructiveHint: false,
+  openWorldHint: false,
+});
+
+export const MCP_TOOLS = Object.freeze([
+  {
+    name: "aurelius_tree",
+    description: "Return the documentation tree (pages and sections) with type, status, translation status, and estimated token cost per node.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      properties: {
+        locale: { type: "string", description: "Locale code (defaults to site default locale)." },
+        response_format: { type: "string", enum: ["concise", "detailed"], default: "concise" },
+        max_tokens: { type: "integer", description: "Maximum estimated token budget for the response." },
+      },
+    },
+  },
+  {
+    name: "aurelius_search",
+    description: "Search the compact inverted index with diacritic folding, aliases/glossary synonyms, and return ranked document/section matches with token cost.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      required: ["query"],
+      properties: {
+        query: { type: "string", description: "Search query." },
+        locale: { type: "string", description: "Locale code." },
+        limit: { type: "integer", default: 10 },
+        response_format: { type: "string", enum: ["concise", "detailed"], default: "concise" },
+      },
+    },
+  },
+  {
+    name: "aurelius_read",
+    description: "Read 1 to 8 documents or specific sections in clean agent Markdown with fallback metadata and max_tokens truncation.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      required: ["ids"],
+      properties: {
+        ids: {
+          oneOf: [
+            { type: "string" },
+            { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8 },
+          ],
+          description: "Document ID or array of 1–8 document IDs.",
+        },
+        section: { type: "string", description: "Optional section ID to read instead of the full page." },
+        locale: { type: "string", description: "Locale code." },
+        max_tokens: { type: "integer", default: 4000 },
+      },
+    },
+  },
+  {
+    name: "aurelius_schema",
+    description: "Return declared page types, fields, states, transitions, declarative rules, views, i18n config, and glossary.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
+  {
+    name: "aurelius_check",
+    description: "Run deterministic validation and translation parity checks and return structured diagnostics.",
+    annotations: READ_ONLY_ANNOTATIONS,
+    inputSchema: {
+      type: "object",
+      properties: {
+        strict: { type: "boolean", default: false },
+      },
+    },
+  },
+]);
+
+function truncateWithHint(payload, maxTokens, hint) {
+  const serialized = JSON.stringify(payload, null, 2);
+  if (!maxTokens || estimateTokens(serialized) <= maxTokens) {
+    return payload;
+  }
+  const maxChars = Math.max(200, maxTokens * CHARS_PER_TOKEN - 160);
+  return {
+    truncated: true,
+    estimatedTokens: estimateTokens(serialized),
+    maxTokens,
+    hint,
+    preview: serialized.slice(0, maxChars) + "\n…",
+  };
+}
+
+export async function queryTree({ siteRoot, locale = null, responseFormat = "concise", maxTokens = null }) {
+  const snap = await loadSiteSnapshot({ siteArgument: siteRoot, locale });
+  const nodes = snap.documents.map((doc) => {
+    const pageTokens = estimateTokens(stripAudienceBlocks(doc.body || "", "agent"));
+    const node = {
+      id: doc.id,
+      title: doc.title,
+      type: doc.type,
+      status: doc.status,
+      estimatedTokens: pageTokens,
+      is_fallback: Boolean(doc.fallback),
+      ...(responseFormat === "detailed" ? { description: doc.description, tags: doc.tags, sourcePath: doc.sourcePath } : {}),
+      sections: (doc.sections || []).map((section) => ({
+        id: section.id,
+        title: section.title,
+        level: section.level,
+        estimatedTokens: estimateTokens(stripAudienceBlocks(section.markdown || section.text || "", "agent")),
+      })),
+    };
+    return node;
+  });
+  const totalTokens = nodes.reduce((sum, node) => sum + node.estimatedTokens, 0);
+  const result = {
+    siteTitle: snap.config.siteTitle,
+    locale: snap.locale,
+    documentCount: nodes.length,
+    totalEstimatedTokens: totalTokens,
+    nodes,
+  };
+  return truncateWithHint(result, maxTokens, "Use response_format='concise' or read a single document via aurelius_read.");
+}
+
+export async function querySearch({ siteRoot, query, locale = null, limit = 10, responseFormat = "concise" }) {
+  const snap = await loadSiteSnapshot({ siteArgument: siteRoot, locale });
+  const index = buildSearchIndex(snap.documents, {
+    locale: snap.config.i18n ? snap.locale : null,
+    glossary: snap.config.glossary || null,
+  });
+  const docById = new Map(snap.documents.map((doc) => [doc.id, doc]));
+  const tokens = String(query || "").split(/\s+/).map(normalizeQueryTerm).filter(Boolean);
+  const agg = new Map();
+
+  for (const term of tokens) {
+    for (const hit of lookupSearchIndex(index, term)) {
+      const key = hit.doc + "\0" + (hit.section || "");
+      const existing = agg.get(key);
+      if (existing) {
+        existing.score += hit.weight;
+      } else {
+        const doc = docById.get(hit.doc);
+        const section = hit.section ? (doc?.sections || []).find((s) => s.id === hit.section) : null;
+        const pageTokens = estimateTokens(stripAudienceBlocks(doc?.body || "", "agent"));
+        const sectionTokens = section
+          ? estimateTokens(stripAudienceBlocks(section.markdown || section.text || "", "agent"))
+          : pageTokens;
+        agg.set(key, {
+          doc: hit.doc,
+          title: doc?.title || hit.doc,
+          section: hit.section,
+          sectionTitle: section?.title || null,
+          headingPath: hit.headingPath || null,
+          score: hit.weight,
+          sectionEstimatedTokens: sectionTokens,
+          pageEstimatedTokens: pageTokens,
+          is_fallback: Boolean(doc?.fallback),
+          ...(responseFormat === "detailed" ? { href: hit.href, api: hit.api, description: doc?.description || "" } : {}),
+        });
+      }
+    }
+  }
+
+  const results = [...agg.values()]
+    .sort((a, b) => b.score - a.score || a.doc.localeCompare(b.doc, "en"))
+    .slice(0, Math.max(1, Math.min(50, Number(limit) || 10)));
+
+  return {
+    query,
+    locale: snap.locale,
+    resultCount: results.length,
+    results,
+  };
+}
+
+export async function queryRead({ siteRoot, ids, section = null, locale = null, maxTokens = 4000 }) {
+  const snap = await loadSiteSnapshot({ siteArgument: siteRoot, locale });
+  const docById = new Map(snap.documents.map((doc) => [doc.id, doc]));
+  const requestedIds = (Array.isArray(ids) ? ids : [ids]).filter(Boolean).slice(0, 8);
+  const documents = [];
+  let usedTokens = 0;
+  let truncated = false;
+  const cap = Number(maxTokens) > 0 ? Number(maxTokens) : 4000;
+
+  for (const id of requestedIds) {
+    const doc = docById.get(id);
+    if (!doc) {
+      documents.push({ id, found: false, error: `Document "${id}" not found in locale "${snap.locale}".` });
+      continue;
+    }
+    let content = stripAudienceBlocks(doc.body || "", "agent").trim();
+    let sectionTitle = null;
+    if (section) {
+      const match = (doc.sections || []).find((s) => s.id === section);
+      if (!match) {
+        documents.push({ id, section, found: false, error: `Section "${section}" not found in "${id}".` });
+        continue;
+      }
+      sectionTitle = match.title;
+      content = stripAudienceBlocks(match.markdown || match.text || "", "agent").trim();
+    }
+    const cost = estimateTokens(content);
+    if (usedTokens + cost > cap && documents.length > 0) {
+      truncated = true;
+      break;
+    }
+    if (cost > cap) {
+      content = content.slice(0, cap * CHARS_PER_TOKEN) + "\n…";
+      truncated = true;
+    }
+    usedTokens += Math.min(cost, cap);
+    documents.push({
+      id: doc.id,
+      title: doc.title,
+      locale: snap.locale,
+      type: doc.type,
+      status: doc.status,
+      is_fallback: Boolean(doc.fallback),
+      ...(section ? { section, sectionTitle } : {}),
+      estimatedTokens: cost,
+      markdown: content,
+    });
+  }
+
+  return {
+    locale: snap.locale,
+    estimatedTokens: usedTokens,
+    truncated,
+    ...(truncated ? { hint: "Response hit max_tokens cap. Request fewer IDs or pass `section` to read a specific section." } : {}),
+    documents,
+  };
+}
+
+export async function querySchema({ siteRoot }) {
+  const snap = await loadSiteSnapshot({ siteArgument: siteRoot });
+  return {
+    apiVersion: 1,
+    siteTitle: snap.config.siteTitle,
+    language: snap.config.language,
+    i18n: snap.config.i18n,
+    types: resolvePageTypes(snap.config),
+    rules: snap.config.rules || [],
+    views: [...snap.views.values()],
+    glossary: snap.config.glossary || {},
+  };
+}
+
+export async function queryCheck({ siteRoot, strict = false }) {
+  return buildDocumentation({ site: siteRoot, checkOnly: true, json: true, strict: Boolean(strict) });
+}
+
+export async function callMcpTool({ siteRoot, name, args = {} }) {
+  switch (name) {
+    case "aurelius_tree":
+      return queryTree({
+        siteRoot,
+        locale: args.locale || null,
+        responseFormat: args.response_format || "concise",
+        maxTokens: args.max_tokens || null,
+      });
+    case "aurelius_search":
+      return querySearch({
+        siteRoot,
+        query: args.query || "",
+        locale: args.locale || null,
+        limit: args.limit || 10,
+        responseFormat: args.response_format || "concise",
+      });
+    case "aurelius_read":
+      return queryRead({
+        siteRoot,
+        ids: args.ids,
+        section: args.section || null,
+        locale: args.locale || null,
+        maxTokens: args.max_tokens || 4000,
+      });
+    case "aurelius_schema":
+      return querySchema({ siteRoot });
+    case "aurelius_check":
+      return queryCheck({ siteRoot, strict: args.strict });
+    default:
+      throw new Error(`Unknown MCP tool: ${name}`);
+  }
+}
+
+export function startMcpServer({ siteRoot }) {
+  const send = (message) => {
+    process.stdout.write(JSON.stringify(message) + "\n");
+  };
+
+  const handleMessage = async (msg) => {
+    if (!msg || typeof msg !== "object") return;
+    const { id, method, params } = msg;
+
+    if (method === "initialize") {
+      send({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: params?.protocolVersion || "2024-11-05",
+          capabilities: { tools: {} },
+          serverInfo: { name: "aurelius", version: "1.0.0" },
+        },
+      });
+      return;
+    }
+
+    if (method === "notifications/initialized") {
+      return;
+    }
+
+    if (method === "tools/list") {
+      send({ jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } });
+      return;
+    }
+
+    if (method === "tools/call") {
+      try {
+        const data = await callMcpTool({
+          siteRoot,
+          name: params?.name,
+          args: params?.arguments || {},
+        });
+        send({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+            isError: false,
+          },
+        });
+      } catch (error) {
+        send({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            content: [{ type: "text", text: String(error?.message || error) }],
+            isError: true,
+          },
+        });
+      }
+      return;
+    }
+
+    if (id !== undefined) {
+      send({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` },
+      });
+    }
+  };
+
+  const rl = readline.createInterface({ input: process.stdin, terminal: false });
+  rl.on("line", (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    try {
+      const msg = JSON.parse(trimmed);
+      handleMessage(msg).catch((err) => {
+        process.stderr.write("[aurelius-mcp] " + (err?.stack || err) + "\n");
+      });
+    } catch (error) {
+      process.stderr.write("[aurelius-mcp] Invalid JSON: " + error.message + "\n");
+    }
+  });
+}

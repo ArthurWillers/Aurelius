@@ -6,6 +6,7 @@ import path from "node:path";
 import { backlinksForDocument, initializeDocumentation, issueFromError, syncI18n } from "./core/build.mjs";
 import { resolvePageTypes, scaffoldPageFromSchema } from "./core/schema-types.mjs";
 import { normalizedConfig } from "./core/config.mjs";
+import { queryRead, querySchema, querySearch, queryTree, startMcpServer } from "./core/mcp.mjs";
 import { buildDocumentation, resolveCurrentVersionSite } from "./core/versioning.mjs";
 import { developDocumentation } from "./core/dev.mjs";
 import { initializeVisual, listVisualTypes } from "./core/scaffold.mjs";
@@ -25,6 +26,11 @@ function usage() {
       "  aurelius new <type> <id> --site <pasta> [--title <titulo>]",
       "  aurelius check --site <pasta> [--json] [--strict]",
       "  aurelius backlinks <docId> --site <pasta> [--json]",
+      "  aurelius tree --site <pasta> [--locale <loc>] [--json]",
+      "  aurelius search <query> --site <pasta> [--locale <loc>] [--limit N] [--json]",
+      "  aurelius read <id> --site <pasta> [--section <sec>] [--locale <loc>] [--max-tokens N] [--json]",
+      "  aurelius schema --site <pasta> [--json]",
+      "  aurelius mcp --site <pasta>",
       "  aurelius build --site <pasta>",
       "  aurelius dev --site <pasta> [--port 4173]",
       "  aurelius i18n sync --site <pasta> [--doc <id>] [--locale <locale>] [--section <id>]",
@@ -130,20 +136,100 @@ async function runNewCommand() {
   console.log("Created " + path.relative(process.cwd(), outFile));
 }
 
+async function runTreeCommand() {
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const data = await queryTree({
+    siteRoot: site,
+    locale: optionValue("--locale") || null,
+    responseFormat: process.argv.includes("--detailed") ? "detailed" : "concise",
+  });
+  if (jsonOutput) {
+    writeSync(1, JSON.stringify(data, null, 2) + "\n");
+    return;
+  }
+  console.log(`${data.siteTitle} (${data.locale}) — ${data.documentCount} docs, ~${data.totalEstimatedTokens} tokens`);
+  for (const node of data.nodes) {
+    console.log(`  - ${node.id} [${node.type}/${node.status}] (~${node.estimatedTokens}t)${node.is_fallback ? " [fallback]" : ""}`);
+    for (const sec of node.sections) {
+      console.log(`      • #${sec.id} ${sec.title} (~${sec.estimatedTokens}t)`);
+    }
+  }
+}
+
+async function runSearchCommand() {
+  const query = process.argv[3] || "";
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const data = await querySearch({
+    siteRoot: site,
+    query,
+    locale: optionValue("--locale") || null,
+    limit: Number(optionValue("--limit")) || 10,
+    responseFormat: process.argv.includes("--detailed") ? "detailed" : "concise",
+  });
+  if (jsonOutput) {
+    writeSync(1, JSON.stringify(data, null, 2) + "\n");
+    return;
+  }
+  for (const r of data.results) {
+    console.log(`- ${r.doc}${r.section ? "#" + r.section : ""} (score ${r.score}, ~${r.sectionEstimatedTokens}t / ~${r.pageEstimatedTokens}t page)`);
+  }
+}
+
+async function runReadCommand() {
+  const ids = (process.argv[3] || "").split(",").filter(Boolean);
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const data = await queryRead({
+    siteRoot: site,
+    ids,
+    section: optionValue("--section") || null,
+    locale: optionValue("--locale") || null,
+    maxTokens: Number(optionValue("--max-tokens")) || 4000,
+  });
+  if (jsonOutput) {
+    writeSync(1, JSON.stringify(data, null, 2) + "\n");
+    return;
+  }
+  for (const doc of data.documents) {
+    console.log(doc.markdown || doc.error);
+  }
+}
+
+async function runSchemaCommand() {
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  const data = await querySchema({ siteRoot: site });
+  writeSync(1, JSON.stringify(data, null, 2) + "\n");
+}
+
+async function runMcpCommand() {
+  const site = await resolveCurrentVersionSite(optionValue("--site"));
+  startMcpServer({ siteRoot: site });
+  return new Promise(() => {});
+}
+
 const action =
   command === "init"
     ? initializeDocumentation(process.argv[3])
     : command === "new"
       ? runNewCommand()
       : command === "i18n"
-      ? runI18nCommand()
-      : command === "visual"
-      ? runVisualCommand()
-      : command === "check"
-        ? runCheckCommand()
-        : command === "backlinks"
-          ? runBacklinksCommand()
-          : command === "build"
+        ? runI18nCommand()
+        : command === "visual"
+          ? runVisualCommand()
+          : command === "check"
+            ? runCheckCommand()
+            : command === "backlinks"
+              ? runBacklinksCommand()
+              : command === "tree"
+                ? runTreeCommand()
+                : command === "search"
+                  ? runSearchCommand()
+                  : command === "read"
+                    ? runReadCommand()
+                    : command === "schema"
+                      ? runSchemaCommand()
+                      : command === "mcp"
+                        ? runMcpCommand()
+                        : command === "build"
           ? buildDocumentation({ site: optionValue("--site") })
           : command === "dev"
             ? developDocumentation()
