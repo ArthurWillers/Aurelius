@@ -6,6 +6,7 @@ import { nativeDiagramKinds, supportedDiagramKinds } from "./diagrams/registry.m
 import { navigationItemIds } from "./config.mjs";
 import { slugify } from "./shared.mjs";
 import { resolvePageTypes, validateDocumentsAgainstTypes } from "./schema-types.mjs";
+import { evaluateDeclarativeRules } from "./rules.mjs";
 
 function plainObject(value) { return Boolean(value) && typeof value === "object" && !Array.isArray(value); }
 
@@ -1064,6 +1065,9 @@ export async function validate(documents, diagrams, config, siteRoot, { collect 
   const pageTypes = resolvePageTypes(config);
   if (Object.keys(pageTypes).length) {
     issues.push(...validateDocumentsAgainstTypes(documents, pageTypes));
+  }
+  if (Array.isArray(config.rules) && config.rules.length) {
+    issues.push(...evaluateDeclarativeRules(config.rules, documents));
   }
 
   return issues;

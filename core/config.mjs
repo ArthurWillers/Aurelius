@@ -1,3 +1,5 @@
+import { validateRulesConfig } from "./rules.mjs";
+
 export const starterColors = {
   paper: "#faf8f8", paper2: "#f1eeee", ink: "#2b2b2b", muted: "#4e4e4e",
   soft: "#777777", rule: "rgba(43, 43, 43, 0.14)", accent: "#84a59d",
@@ -125,6 +127,9 @@ export function validateRawConfig(config) {
   }
   if (config.types !== undefined && !isRecord(config.types)) {
     throw new Error("Invalid config: `types` must be an object.");
+  }
+  if (config.rules !== undefined) {
+    validateRulesConfig(config.rules);
   }
   return config;
 }
