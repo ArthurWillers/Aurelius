@@ -167,6 +167,8 @@ Example MCP client configuration:
 
 Symmetric CLI JSON equivalents: `aurelius tree --json`, `aurelius search <query> --json`, `aurelius read <id> [--section <sec>] --json`, `aurelius schema --json`, and `aurelius check --json`.
 
+See [MIGRATION.md](MIGRATION.md) for upgrading from v0.7.0 and [CHANGELOG.md](CHANGELOG.md) for release notes.
+
 ## Site structure
 
 ```text
