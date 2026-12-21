@@ -23,8 +23,8 @@ function usage() {
       "  aurelius backlinks <docId> --site <pasta> [--json]",
       "  aurelius build --site <pasta>",
       "  aurelius dev --site <pasta> [--port 4173]",
-      "  aurelius i18n sync --site <pasta> [--doc <id>] [--locale <locale>]",
-      "  aurelius i18n ack --site <pasta> [--doc <id>]",
+      "  aurelius i18n sync --site <pasta> [--doc <id>] [--locale <locale>] [--section <id>]",
+      "  aurelius i18n ack --site <pasta> [--doc <id>] [--section <id>]",
       "  aurelius visual init <id> --site <pasta> --kind <tipo> [--format mermaid|html|svg]",
       "  aurelius visual types",
       "  aurelius help",
@@ -98,6 +98,7 @@ async function runI18nCommand() {
     siteArgument: site,
     docId: optionValue("--doc") || null,
     locale: optionValue("--locale") || null,
+    sectionId: optionValue("--section") || null,
     ack: subcommand === "ack",
   });
   console.log(

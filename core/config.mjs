@@ -92,9 +92,20 @@ export function validateRawConfig(config) {
   }
   if (config.glossary !== undefined) {
     if (!isRecord(config.glossary)) throw new Error("Invalid config: `glossary` must be an object.");
-    for (const [term, synonyms] of Object.entries(config.glossary)) {
-      if (!Array.isArray(synonyms) || synonyms.some((item) => typeof item !== "string" || !item.trim())) {
-        throw new Error("Invalid config: `glossary." + term + "` must be an array of non-empty strings.");
+    for (const [term, value] of Object.entries(config.glossary)) {
+      if (Array.isArray(value)) {
+        if (value.some((item) => typeof item !== "string" || !item.trim())) {
+          throw new Error("Invalid config: `glossary." + term + "` must be an array of non-empty strings.");
+        }
+      } else if (isRecord(value)) {
+        if (value.synonyms !== undefined && (!Array.isArray(value.synonyms) || value.synonyms.some((item) => typeof item !== "string" || !item.trim()))) {
+          throw new Error("Invalid config: `glossary." + term + ".synonyms` must be an array of non-empty strings.");
+        }
+        if (value.translations !== undefined && !isRecord(value.translations)) {
+          throw new Error("Invalid config: `glossary." + term + ".translations` must be an object.");
+        }
+      } else {
+        throw new Error("Invalid config: `glossary." + term + "` must be an array or object.");
       }
     }
   }

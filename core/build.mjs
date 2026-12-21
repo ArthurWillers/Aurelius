@@ -3176,7 +3176,7 @@ async function build({
   );
 }
 
-export async function syncI18n({ siteArgument, docId = null, locale = null, ack = false }) {
+export async function syncI18n({ siteArgument, docId = null, locale = null, sectionId = null, ack = false }) {
   if (!siteArgument) {
     throw new Error("Specify a site: aurelius i18n " + (ack ? "ack" : "sync") + " --site path/to/site");
   }
@@ -3190,7 +3190,7 @@ export async function syncI18n({ siteArgument, docId = null, locale = null, ack 
       throw new Error("Site does not declare `i18n` in site.config.json.");
     }
     const { documentsByLocale } = await readBilingualDocuments(config);
-    return await updateI18nLock({ siteRoot, config, documentsByLocale, docId, locale, ack });
+    return await updateI18nLock({ siteRoot, config, documentsByLocale, docId, locale, sectionId, ack });
   } finally {
     siteRoot = previousRoot;
     contentDirectory = previousContent;
