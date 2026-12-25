@@ -2,6 +2,25 @@
 
 All notable changes to Aurelius are documented in this file.
 
+## v1.1.0 (2026-12-24)
+
+### MCP security
+- Disabled `site.config.json` hook execution (`beforeCheck`/`afterCheck`) during `aurelius_check` via MCP (`runHooks: false`). CLI `check`/`build` behavior is unchanged.
+- Ignored JSON-RPC notifications (messages without `id`) without executing tools or emitting responses.
+- Serialized stdio request dispatch in FIFO order to avoid racing on `core/build.mjs` module state.
+
+### MCP protocol & validation
+- Added `ping` returning `{}`.
+- Added `protocolVersion` negotiation (`2025-06-18`, `2025-03-26`, `2024-11-05`) with fallback to `2025-06-18`.
+- Returned proper JSON-RPC errors: `-32700` for invalid JSON, `-32600` for batches/malformed requests/`id: null`, `-32601` for unknown methods, and `-32602` for unknown tools or invalid arguments.
+- Validated tool arguments explicitly against declared schemas (no silent clamping): `ids` (`1–8` non-empty strings), `limit` (`1–50`), `max_tokens` (`1–200000`), `response_format` enum, and boolean `strict`.
+
+### Content exposure & polish
+- Filtered dotfiles/dot-directories, `draft: true`, and non-`public` visibility out of `aurelius_tree`, `aurelius_search`, and `aurelius_read` by default.
+- Ignored dotfiles/dot-directories in `collectFiles` and `collectVersionDocIds`.
+- Sanitized absolute site root paths from runtime MCP tool errors and read `serverInfo.version` from `package.json`.
+- Updated `docs/mcp-design.md` and `README.md` to document NDJSON framing, disabled hooks, default filtering, and the actual 5-tool contract.
+
 ## v1.0.0 (2026-12-21)
 
 ### Bilingual documentation (`i18n`)
