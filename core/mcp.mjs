@@ -9,6 +9,12 @@ import { buildTreeMap } from "./tree-map.mjs";
 
 const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze(["2025-06-18", "2025-03-26", "2024-11-05"]);
 const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+const MAX_TOKENS_MIN = 1;
+const MAX_TOKENS_MAX = 200000;
+const SEARCH_LIMIT_MIN = 1;
+const SEARCH_LIMIT_MAX = 50;
+const READ_IDS_MAX = 8;
+const RESPONSE_FORMATS = Object.freeze(["concise", "detailed"]);
 
 const READ_ONLY_ANNOTATIONS = Object.freeze({
   readOnlyHint: true,
@@ -27,6 +33,67 @@ function isValidRequestId(id) {
   return typeof id === "string" || (typeof id === "number" && Number.isInteger(id));
 }
 
+function assertOptionalNonEmptyString(args, field) {
+  const value = args[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !value.trim()) {
+    throw invalidParams(`Invalid argument '${field}': expected a non-empty string.`);
+  }
+  return value;
+}
+
+function assertRequiredNonEmptyString(args, field) {
+  const value = args[field];
+  if (typeof value !== "string" || !value.trim()) {
+    throw invalidParams(`Invalid argument '${field}': expected a non-empty string.`);
+  }
+  return value;
+}
+
+function assertOptionalEnum(args, field, allowed) {
+  const value = args[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || !allowed.includes(value)) {
+    throw invalidParams(`Invalid argument '${field}': expected one of ${allowed.map((item) => `"${item}"`).join(", ")}.`);
+  }
+  return value;
+}
+
+function assertOptionalIntRange(args, field, min, max) {
+  const value = args[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    throw invalidParams(`Invalid argument '${field}': expected an integer between ${min} and ${max}.`);
+  }
+  return value;
+}
+
+function assertOptionalBoolean(args, field) {
+  const value = args[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== "boolean") {
+    throw invalidParams(`Invalid argument '${field}': expected a boolean.`);
+  }
+  return value;
+}
+
+function assertReadIds(args) {
+  const value = args.ids;
+  if (typeof value === "string") {
+    if (!value.trim()) {
+      throw invalidParams("Invalid argument 'ids': expected a non-empty string or an array of 1 to 8 non-empty strings.");
+    }
+    return value;
+  }
+  if (!Array.isArray(value) || value.length < 1 || value.length > READ_IDS_MAX) {
+    throw invalidParams(`Invalid argument 'ids': expected a non-empty string or an array of 1 to ${READ_IDS_MAX} non-empty strings.`);
+  }
+  if (value.some((item) => typeof item !== "string" || !item.trim())) {
+    throw invalidParams(`Invalid argument 'ids': expected every item to be a non-empty string.`);
+  }
+  return value;
+}
+
 export const MCP_TOOLS = Object.freeze([
   {
     name: "aurelius_tree",
@@ -35,9 +102,9 @@ export const MCP_TOOLS = Object.freeze([
     inputSchema: {
       type: "object",
       properties: {
-        locale: { type: "string", description: "Locale code (defaults to site default locale)." },
+        locale: { type: "string", minLength: 1, description: "Locale code (defaults to site default locale)." },
         response_format: { type: "string", enum: ["concise", "detailed"], default: "concise" },
-        max_tokens: { type: "integer", description: "Maximum estimated token budget for the response." },
+        max_tokens: { type: "integer", minimum: MAX_TOKENS_MIN, maximum: MAX_TOKENS_MAX, description: "Maximum estimated token budget for the response." },
       },
     },
   },
@@ -49,9 +116,9 @@ export const MCP_TOOLS = Object.freeze([
       type: "object",
       required: ["query"],
       properties: {
-        query: { type: "string", description: "Search query." },
-        locale: { type: "string", description: "Locale code." },
-        limit: { type: "integer", default: 10 },
+        query: { type: "string", minLength: 1, description: "Search query." },
+        locale: { type: "string", minLength: 1, description: "Locale code." },
+        limit: { type: "integer", minimum: SEARCH_LIMIT_MIN, maximum: SEARCH_LIMIT_MAX, default: 10 },
         response_format: { type: "string", enum: ["concise", "detailed"], default: "concise" },
       },
     },
@@ -66,14 +133,14 @@ export const MCP_TOOLS = Object.freeze([
       properties: {
         ids: {
           oneOf: [
-            { type: "string" },
-            { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8 },
+            { type: "string", minLength: 1 },
+            { type: "array", items: { type: "string", minLength: 1 }, minItems: 1, maxItems: READ_IDS_MAX },
           ],
           description: "Document ID or array of 1–8 document IDs.",
         },
-        section: { type: "string", description: "Optional section ID to read instead of the full page." },
-        locale: { type: "string", description: "Locale code." },
-        max_tokens: { type: "integer", default: 4000 },
+        section: { type: "string", minLength: 1, description: "Optional section ID to read instead of the full page." },
+        locale: { type: "string", minLength: 1, description: "Locale code." },
+        max_tokens: { type: "integer", minimum: MAX_TOKENS_MIN, maximum: MAX_TOKENS_MAX, default: 4000 },
       },
     },
   },
@@ -101,7 +168,7 @@ export const MCP_TOOLS = Object.freeze([
 
 function truncateWithHint(payload, maxTokens, hint) {
   const serialized = JSON.stringify(payload, null, 2);
-  if (!maxTokens || estimateTokens(serialized) <= maxTokens) {
+  if (!Number.isFinite(maxTokens) || maxTokens <= 0 || estimateTokens(serialized) <= maxTokens) {
     return payload;
   }
   const maxChars = Math.max(200, maxTokens * CHARS_PER_TOKEN - 160);
@@ -268,34 +335,36 @@ export async function queryCheck({ siteRoot, strict = false }) {
 }
 
 export async function callMcpTool({ siteRoot, name, args = {} }) {
+  if (!args || typeof args !== "object" || Array.isArray(args)) {
+    throw invalidParams("Invalid params: 'arguments' must be an object.");
+  }
   switch (name) {
-    case "aurelius_tree":
-      return queryTree({
-        siteRoot,
-        locale: args.locale || null,
-        responseFormat: args.response_format || "concise",
-        maxTokens: args.max_tokens || null,
-      });
-    case "aurelius_search":
-      return querySearch({
-        siteRoot,
-        query: args.query || "",
-        locale: args.locale || null,
-        limit: args.limit || 10,
-        responseFormat: args.response_format || "concise",
-      });
-    case "aurelius_read":
-      return queryRead({
-        siteRoot,
-        ids: args.ids,
-        section: args.section || null,
-        locale: args.locale || null,
-        maxTokens: args.max_tokens || 4000,
-      });
+    case "aurelius_tree": {
+      const locale = assertOptionalNonEmptyString(args, "locale") ?? null;
+      const responseFormat = assertOptionalEnum(args, "response_format", RESPONSE_FORMATS) ?? "concise";
+      const maxTokens = assertOptionalIntRange(args, "max_tokens", MAX_TOKENS_MIN, MAX_TOKENS_MAX) ?? null;
+      return queryTree({ siteRoot, locale, responseFormat, maxTokens });
+    }
+    case "aurelius_search": {
+      const query = assertRequiredNonEmptyString(args, "query");
+      const locale = assertOptionalNonEmptyString(args, "locale") ?? null;
+      const limit = assertOptionalIntRange(args, "limit", SEARCH_LIMIT_MIN, SEARCH_LIMIT_MAX) ?? 10;
+      const responseFormat = assertOptionalEnum(args, "response_format", RESPONSE_FORMATS) ?? "concise";
+      return querySearch({ siteRoot, query, locale, limit, responseFormat });
+    }
+    case "aurelius_read": {
+      const ids = assertReadIds(args);
+      const section = assertOptionalNonEmptyString(args, "section") ?? null;
+      const locale = assertOptionalNonEmptyString(args, "locale") ?? null;
+      const maxTokens = assertOptionalIntRange(args, "max_tokens", MAX_TOKENS_MIN, MAX_TOKENS_MAX) ?? 4000;
+      return queryRead({ siteRoot, ids, section, locale, maxTokens });
+    }
     case "aurelius_schema":
       return querySchema({ siteRoot });
-    case "aurelius_check":
-      return queryCheck({ siteRoot, strict: args.strict });
+    case "aurelius_check": {
+      const strict = assertOptionalBoolean(args, "strict") ?? false;
+      return queryCheck({ siteRoot, strict });
+    }
     default:
       throw invalidParams(`Unknown MCP tool: ${name}`);
   }

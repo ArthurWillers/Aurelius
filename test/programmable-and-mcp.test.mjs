@@ -379,6 +379,45 @@ test("MCP protocol handles ping, version negotiation, and JSON-RPC error codes",
   assert.equal(responses[7].error.code, -32600);
 });
 
+test("MCP validates tool arguments against declared schemas with -32602", async () => {
+  const cases = [
+    ["aurelius_read", { ids: { bad: 1 } }, "ids"],
+    ["aurelius_read", { ids: [123] }, "ids"],
+    ["aurelius_read", { ids: [] }, "ids"],
+    ["aurelius_read", { ids: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] }, "ids"],
+    ["aurelius_search", { query: "home", limit: -3 }, "limit"],
+    ["aurelius_search", { query: "home", limit: 51 }, "limit"],
+    ["aurelius_search", { query: "home", limit: "10" }, "limit"],
+    ["aurelius_search", { query: "home", response_format: "banana" }, "response_format"],
+    ["aurelius_search", {}, "query"],
+    ["aurelius_search", { query: "   " }, "query"],
+    ["aurelius_tree", { max_tokens: 1e12 }, "max_tokens"],
+    ["aurelius_tree", { max_tokens: "x" }, "max_tokens"],
+    ["aurelius_tree", { response_format: "banana" }, "response_format"],
+    ["aurelius_read", { ids: "home", max_tokens: 1e12 }, "max_tokens"],
+    ["aurelius_read", { ids: "home", max_tokens: "x" }, "max_tokens"],
+    ["aurelius_read", { ids: "home", max_tokens: 0 }, "max_tokens"],
+    ["aurelius_check", { strict: "false" }, "strict"],
+  ];
+
+  const messages = cases.map(([name, args], index) => ({
+    jsonrpc: "2.0",
+    id: index + 1,
+    method: "tools/call",
+    params: { name, arguments: args },
+  }));
+  const { responses, code } = await sendMcpLines(bilingualExample, messages);
+  assert.equal(code, 0);
+  assert.equal(responses.length, cases.length);
+  for (const [index, [, , field]] of cases.entries()) {
+    const resp = responses[index];
+    assert.equal(resp.id, index + 1);
+    assert.equal(resp.result, undefined);
+    assert.equal(resp.error.code, -32602, `expected -32602 for case ${index} (${field})`);
+    assert.ok(resp.error.message.includes(field), `expected field "${field}" in "${resp.error.message}"`);
+  }
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },
