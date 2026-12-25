@@ -593,17 +593,27 @@ test("MCP adds _meta and resultType only on modern responses while keeping tool 
 
   assert.equal(responses[1].result.resultType, "complete");
   assert.deepEqual(responses[1].result._meta, expectedMeta);
+  assert.equal(responses[1].result.ttlMs, 300000);
+  assert.equal(responses[1].result.cacheScope, "private");
 
   assert.equal(responses[2].result.resultType, undefined);
   assert.equal(responses[2].result._meta, undefined);
+  assert.equal(responses[2].result.ttlMs, undefined);
+  assert.equal(responses[2].result.cacheScope, undefined);
   assert.equal(responses[3].result.resultType, "complete");
   assert.deepEqual(responses[3].result._meta, expectedMeta);
+  assert.equal(responses[3].result.ttlMs, 300000);
+  assert.equal(responses[3].result.cacheScope, "private");
   assert.deepEqual(responses[2].result.tools, responses[3].result.tools);
 
   assert.equal(responses[4].result.resultType, undefined);
   assert.equal(responses[4].result._meta, undefined);
+  assert.equal(responses[4].result.ttlMs, undefined);
+  assert.equal(responses[4].result.cacheScope, undefined);
   assert.equal(responses[5].result.resultType, "complete");
   assert.deepEqual(responses[5].result._meta, expectedMeta);
+  assert.equal(responses[5].result.ttlMs, undefined);
+  assert.equal(responses[5].result.cacheScope, undefined);
   assert.deepEqual(responses[4].result.content, responses[5].result.content);
   assert.equal(responses[4].result.isError, responses[5].result.isError);
 });

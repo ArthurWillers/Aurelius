@@ -20,6 +20,7 @@ const LATEST_LEGACY_PROTOCOL_VERSION = LEGACY_PROTOCOL_VERSIONS[0];
 const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 const SERVER_INFO = Object.freeze({ name: "aurelius", version: SERVER_VERSION });
+const STATIC_CACHE_TTL_MS = 300000;
 
 function modernMeta() {
   return {
@@ -511,6 +512,8 @@ export function startMcpServer({ siteRoot }) {
           capabilities: { tools: {} },
           serverInfo: SERVER_INFO,
           tools: MCP_TOOLS,
+          ttlMs: STATIC_CACHE_TTL_MS,
+          cacheScope: "private",
           _meta: modernMeta(),
         },
       });
@@ -579,7 +582,13 @@ export function startMcpServer({ siteRoot }) {
 
     if (method === "tools/list") {
       const result = era === "modern"
-        ? { resultType: "complete", tools: MCP_TOOLS, _meta: modernMeta() }
+        ? {
+            resultType: "complete",
+            tools: MCP_TOOLS,
+            ttlMs: STATIC_CACHE_TTL_MS,
+            cacheScope: "private",
+            _meta: modernMeta(),
+          }
         : { tools: MCP_TOOLS };
       send({ jsonrpc: "2.0", id, result });
       return;
