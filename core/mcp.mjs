@@ -407,6 +407,8 @@ export async function callMcpTool({ siteRoot, name, args = {} }) {
 }
 
 export function startMcpServer({ siteRoot }) {
+  let legacyInitialized = false;
+
   const send = (message) => {
     process.stdout.write(JSON.stringify(message) + "\n");
   };
@@ -459,6 +461,39 @@ export function startMcpServer({ siteRoot }) {
       return;
     }
 
+    if (params && Object.hasOwn(params, "_meta")) {
+      const meta = params._meta;
+      if (meta === null || typeof meta !== "object" || Array.isArray(meta)) {
+        send({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Invalid params: '_meta' must be an object." },
+        });
+        return;
+      }
+    }
+
+    let era = "legacy";
+    if (params?._meta && Object.hasOwn(params._meta, META_PROTOCOL_VERSION)) {
+      const requested = params._meta[META_PROTOCOL_VERSION];
+      if (requested === MODERN_PROTOCOL_VERSION) {
+        era = "modern";
+      } else {
+        send({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32022,
+            message: `Unsupported protocol version. Supported modern version: ${MODERN_PROTOCOL_VERSION}.`,
+            data: { supported: [MODERN_PROTOCOL_VERSION], requested },
+          },
+        });
+        return;
+      }
+    } else if (method === "server/discover") {
+      era = "modern";
+    }
+
     if (method === "server/discover") {
       send({
         jsonrpc: "2.0",
@@ -474,11 +509,35 @@ export function startMcpServer({ siteRoot }) {
     }
 
     if (method === "initialize") {
-      const requestedVersion = params?.protocolVersion;
-      const protocolVersion =
-        typeof requestedVersion === "string" && LEGACY_PROTOCOL_VERSIONS.includes(requestedVersion)
-          ? requestedVersion
-          : LATEST_LEGACY_PROTOCOL_VERSION;
+      if (era === "modern") {
+        send({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32601,
+            message: "Method not found: 'initialize' is only for legacy MCP; use 'server/discover' or stateless requests with _meta.",
+          },
+        });
+        return;
+      }
+      let protocolVersion = LATEST_LEGACY_PROTOCOL_VERSION;
+      if (params && Object.hasOwn(params, "protocolVersion") && params.protocolVersion !== undefined) {
+        const requestedVersion = params.protocolVersion;
+        if (typeof requestedVersion !== "string" || !LEGACY_PROTOCOL_VERSIONS.includes(requestedVersion)) {
+          send({
+            jsonrpc: "2.0",
+            id,
+            error: {
+              code: -32602,
+              message: `Unsupported protocol version. Supported legacy versions: ${LEGACY_PROTOCOL_VERSIONS.join(", ")} (or use ${MODERN_PROTOCOL_VERSION} stateless via params._meta['${META_PROTOCOL_VERSION}']).`,
+              data: { supported: [...LEGACY_PROTOCOL_VERSIONS], requested: requestedVersion },
+            },
+          });
+          return;
+        }
+        protocolVersion = requestedVersion;
+      }
+      legacyInitialized = true;
       send({
         jsonrpc: "2.0",
         id,
@@ -493,6 +552,19 @@ export function startMcpServer({ siteRoot }) {
 
     if (method === "ping") {
       send({ jsonrpc: "2.0", id, result: {} });
+      return;
+    }
+
+    if (era === "legacy" && !legacyInitialized) {
+      send({
+        jsonrpc: "2.0",
+        id,
+        error: {
+          code: -32002,
+          message: `Server not initialized. Call 'initialize' for legacy MCP (${LEGACY_PROTOCOL_VERSIONS.join(", ")}), or pass params._meta['${META_PROTOCOL_VERSION}'] = '${MODERN_PROTOCOL_VERSION}' for stateless MCP (call 'server/discover' to inspect capabilities).`,
+          data: { supportedVersions: [...SUPPORTED_PROTOCOL_VERSIONS] },
+        },
+      });
       return;
     }
 

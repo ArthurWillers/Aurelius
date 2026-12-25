@@ -299,11 +299,12 @@ test("MCP notifications never execute tools or emit responses", async () => {
 
     const followedByRequest = await sendMcpLines(siteDir, [
       { jsonrpc: "2.0", method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+      { jsonrpc: "2.0", id: 0, method: "initialize", params: {} },
       { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
     ]);
     assert.equal(followedByRequest.code, 0);
-    assert.equal(followedByRequest.responses.length, 1);
-    assert.equal(followedByRequest.responses[0].id, 1);
+    assert.equal(followedByRequest.responses.length, 2);
+    assert.equal(followedByRequest.responses[1].id, 1);
   } finally {
     await rm(siteDir, { recursive: true, force: true });
   }
@@ -322,14 +323,17 @@ test("MCP serializes concurrent calls and replies in request order", async () =>
         : { name: "aurelius_tree", arguments: { locale: "en" } },
     };
   });
-  const { responses, code } = await sendMcpLines(bilingualExample, messages);
+  const { responses, code } = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 0, method: "initialize", params: {} },
+    ...messages,
+  ]);
   assert.equal(code, 0);
-  assert.equal(responses.length, 16);
+  assert.equal(responses.length, 17);
   assert.deepEqual(
-    responses.map((r) => r.id),
+    responses.slice(1).map((r) => r.id),
     Array.from({ length: 16 }, (_, index) => index + 1),
   );
-  for (const response of responses) {
+  for (const response of responses.slice(1)) {
     assert.equal(response.result.isError, false);
     const data = JSON.parse(response.result.content[0].text);
     if (response.id % 2 === 1) {
@@ -358,7 +362,12 @@ test("MCP protocol handles ping, version negotiation, and JSON-RPC error codes",
 
   assert.deepEqual(responses[0], { jsonrpc: "2.0", id: 1, result: {} });
   assert.equal(responses[1].result.protocolVersion, "2024-11-05");
-  assert.equal(responses[2].result.protocolVersion, "2025-06-18");
+  assert.equal(responses[2].result, undefined);
+  assert.equal(responses[2].error.code, -32602);
+  assert.match(responses[2].error.message, /2025-06-18/);
+  assert.match(responses[2].error.message, /2025-03-26/);
+  assert.match(responses[2].error.message, /2024-11-05/);
+  assert.deepEqual(responses[2].error.data.supported, ["2025-06-18", "2025-03-26", "2024-11-05"]);
 
   assert.equal(responses[3].id, 4);
   assert.equal(responses[3].result, undefined);
@@ -406,11 +415,14 @@ test("MCP validates tool arguments against declared schemas with -32602", async 
     method: "tools/call",
     params: { name, arguments: args },
   }));
-  const { responses, code } = await sendMcpLines(bilingualExample, messages);
+  const { responses, code } = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 0, method: "initialize", params: {} },
+    ...messages,
+  ]);
   assert.equal(code, 0);
-  assert.equal(responses.length, cases.length);
+  assert.equal(responses.length, cases.length + 1);
   for (const [index, [, , field]] of cases.entries()) {
-    const resp = responses[index];
+    const resp = responses[index + 1];
     assert.equal(resp.id, index + 1);
     assert.equal(resp.result, undefined);
     assert.equal(resp.error.code, -32602, `expected -32602 for case ${index} (${field})`);
@@ -429,6 +441,7 @@ test("MCP filters dotfiles, draft: true, and non-public visibility from tree, se
   });
   try {
     const { responses, code } = await sendMcpLines(siteDir, [
+      { jsonrpc: "2.0", id: 0, method: "initialize", params: {} },
       { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "aurelius_tree", arguments: {} } },
       { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aurelius_search", arguments: { query: "visiblemarker123" } } },
       { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "aurelius_search", arguments: { query: "hiddenmarker456" } } },
@@ -437,17 +450,17 @@ test("MCP filters dotfiles, draft: true, and non-public visibility from tree, se
       { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: ["public-doc", "hidden-doc", "draft-doc", "internal-doc"] } } },
     ]);
     assert.equal(code, 0);
-    assert.equal(responses.length, 6);
+    assert.equal(responses.length, 7);
 
-    const tree = JSON.parse(responses[0].result.content[0].text);
+    const tree = JSON.parse(responses[1].result.content[0].text);
     assert.deepEqual(tree.nodes.map((n) => n.id), ["public-doc"]);
 
-    assert.equal(JSON.parse(responses[1].result.content[0].text).resultCount, 1);
-    assert.equal(JSON.parse(responses[2].result.content[0].text).resultCount, 0);
+    assert.equal(JSON.parse(responses[2].result.content[0].text).resultCount, 1);
     assert.equal(JSON.parse(responses[3].result.content[0].text).resultCount, 0);
     assert.equal(JSON.parse(responses[4].result.content[0].text).resultCount, 0);
+    assert.equal(JSON.parse(responses[5].result.content[0].text).resultCount, 0);
 
-    const readData = JSON.parse(responses[5].result.content[0].text);
+    const readData = JSON.parse(responses[6].result.content[0].text);
     const byId = new Map(readData.documents.map((doc) => [doc.id, doc]));
     assert.notEqual(byId.get("public-doc").found, false);
     assert.match(byId.get("public-doc").markdown, /visiblemarker123/);
@@ -501,6 +514,59 @@ test("MCP supports server/discover without prior initialize", async () => {
   assert.deepEqual(res.serverInfo, { name: "aurelius", version: pkg.version });
   assert.equal(res.tools.length, 5);
   assert.ok(res.tools.every((t) => t.annotations.readOnlyHint === true && t.annotations.openWorldHint === false));
+});
+
+test("MCP negotiates dual-era per request without locking connection state", async () => {
+  const modernMeta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+  const badMeta = { "io.modelcontextprotocol/protocolVersion": "2099-01-01" };
+
+  // Stateless modern calls work directly without initialize
+  const stateless = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", method: "tools/call", params: { name: "aurelius_check", arguments: {}, _meta: modernMeta } },
+    { jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: modernMeta } },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aurelius_tree", arguments: { locale: "en" }, _meta: modernMeta } },
+    { jsonrpc: "2.0", id: 3, method: "tools/list", params: { _meta: badMeta } },
+    { jsonrpc: "2.0", id: 4, method: "initialize", params: { _meta: modernMeta } },
+  ]);
+  assert.equal(stateless.code, 0);
+  assert.equal(stateless.responses.length, 4);
+  assert.equal(stateless.responses[0].id, 1);
+  assert.equal(stateless.responses[0].result.tools.length, 5);
+  assert.equal(stateless.responses[1].id, 2);
+  assert.equal(stateless.responses[1].result.isError, false);
+  assert.equal(stateless.responses[2].id, 3);
+  assert.equal(stateless.responses[2].error.code, -32022);
+  assert.deepEqual(stateless.responses[2].error.data, { supported: ["2026-07-28"], requested: "2099-01-01" });
+  assert.equal(stateless.responses[3].id, 4);
+  assert.equal(stateless.responses[3].error.code, -32601);
+
+  // Uninitialized legacy request gets instructive -32002 error
+  const uninit = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+    { jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "2099-01-01" } },
+    { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} },
+  ]);
+  assert.equal(uninit.code, 0);
+  assert.equal(uninit.responses[0].error.code, -32002);
+  assert.match(uninit.responses[0].error.message, /initialize/);
+  assert.match(uninit.responses[0].error.message, /server\/discover/);
+  assert.equal(uninit.responses[1].error.code, -32602);
+  assert.equal(uninit.responses[2].error.code, -32002);
+
+  // Mixed per-request switching on a single stream
+  const mixed = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aurelius_schema", arguments: {} } },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "aurelius_schema", arguments: {}, _meta: modernMeta } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "aurelius_schema", arguments: {} } },
+    { jsonrpc: "2.0", method: "notifications/initialized" },
+  ]);
+  assert.equal(mixed.code, 0);
+  assert.equal(mixed.responses.length, 4);
+  assert.equal(mixed.responses[0].result.protocolVersion, "2025-06-18");
+  assert.equal(mixed.responses[1].result.isError, false);
+  assert.equal(mixed.responses[2].result.isError, false);
+  assert.equal(mixed.responses[3].result.isError, false);
 });
 
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
