@@ -10,21 +10,94 @@ const optionValue = (name) => {
   return position >= 0 ? process.argv[position + 1] : null;
 };
 
-const mimeType = (file) =>
+export const mimeType = (file) =>
   ({
     ".css": "text/css; charset=utf-8",
     ".gif": "image/gif",
     ".html": "text/html; charset=utf-8",
-    ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
+    ".jpg": "image/jpeg",
+    ".js": "text/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".md": "text/markdown; charset=utf-8",
+    ".mjs": "text/javascript; charset=utf-8",
     ".png": "image/png",
     ".svg": "image/svg+xml",
     ".txt": "text/plain; charset=utf-8",
     ".webp": "image/webp",
   })[path.extname(file).toLocaleLowerCase("en-US")] ||
   "application/octet-stream";
+
+export function createRebuildScheduler(runBuild, { debounceMs = 120, onError = () => {} } = {}) {
+  let timer = null;
+  let running = false;
+  let pending = false;
+  let closed = false;
+
+  const run = async () => {
+    if (closed || running || !pending) return;
+    running = true;
+    try {
+      while (pending && !timer && !closed) {
+        pending = false;
+        try {
+          await runBuild();
+        } catch (error) {
+          onError(error);
+        }
+      }
+    } finally {
+      running = false;
+    }
+  };
+
+  const schedule = () => {
+    if (closed) return;
+    pending = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void run();
+    }, debounceMs);
+  };
+
+  const cancel = () => {
+    closed = true;
+    pending = false;
+    clearTimeout(timer);
+    timer = null;
+  };
+
+  return { schedule, cancel };
+}
+
+export function collectWatchTargets({ siteRoot, config, versions = [] }) {
+  const sourceRoots = versions.length
+    ? versions
+    : [{ siteRoot, siteConfig: config }];
+  const targets = new Map();
+  const addTarget = (targetPath, recursive) => {
+    const resolved = path.resolve(targetPath);
+    const existing = targets.get(resolved);
+    if (!existing) {
+      targets.set(resolved, { path: resolved, recursive });
+    } else if (recursive && !existing.recursive) {
+      existing.recursive = true;
+    }
+  };
+
+  addTarget(path.join(siteRoot, "site.config.json"), false);
+  for (const version of sourceRoots) {
+    addTarget(path.join(version.siteRoot, "site.config.json"), false);
+    addTarget(path.join(version.siteRoot, "content"), true);
+    addTarget(path.join(version.siteRoot, "diagrams"), true);
+    addTarget(path.join(version.siteRoot, "assets"), true);
+    if (version.siteConfig?.framework?.runtime) {
+      addTarget(path.resolve(version.siteRoot, version.siteConfig.framework.runtime), true);
+    }
+  }
+  return [...targets.values()];
+}
 
 const reloadClient =
   '<script>(function(){var e=new EventSource("/__aurelius/events");e.addEventListener("reload",function(){location.reload()})})();</script>';
@@ -108,48 +181,34 @@ export async function developDocumentation() {
   const publishReload = () => {
     for (const client of clients) client.write("event: reload\ndata: changed\n\n");
   };
-  let timer;
-  let rebuilding = false;
-  const rebuild = () => {
-    clearTimeout(timer);
-    timer = setTimeout(async () => {
-      if (rebuilding) return;
-      rebuilding = true;
-      try {
-        await buildDocumentation({ site: siteRoot });
-        ({ config, outputDirectory } = await configuredOutputDirectory(siteRoot));
-        publishReload();
-        console.log("Documentation rebuilt.");
-      } catch (error) {
+  const rebuilder = createRebuildScheduler(
+    async () => {
+      await buildDocumentation({ site: siteRoot });
+      ({ config, outputDirectory } = await configuredOutputDirectory(siteRoot));
+      publishReload();
+      console.log("Documentation rebuilt.");
+    },
+    {
+      debounceMs: 120,
+      onError: (error) => {
         console.error("Rebuild failed:\n" + error.message);
-      } finally {
-        rebuilding = false;
-      }
-    }, 120);
-  };
+      },
+    },
+  );
+  const rebuild = () => rebuilder.schedule();
 
-  const sourceRoots = versionedSite.versions.length
-    ? versionedSite.versions
-    : [{ siteRoot, siteConfig: config }];
-  const paths = [path.join(siteRoot, "site.config.json")];
-  for (const version of sourceRoots) {
-    paths.push(
-      path.join(version.siteRoot, "site.config.json"),
-      path.join(version.siteRoot, "content"),
-      path.join(version.siteRoot, "diagrams"),
-      path.join(version.siteRoot, "assets"),
-    );
-    if (version.siteConfig.framework?.runtime) {
-      paths.push(path.resolve(version.siteRoot, version.siteConfig.framework.runtime));
-    }
-  }
+  const watchTargets = collectWatchTargets({
+    siteRoot,
+    config,
+    versions: versionedSite.versions,
+  });
   const watchers = [];
-  for (const watchPath of paths) {
+  for (const target of watchTargets) {
     try {
       watchers.push(
         watch(
-          watchPath,
-          { recursive: watchPath !== path.join(siteRoot, "site.config.json") },
+          target.path,
+          { recursive: target.recursive },
           rebuild,
         ),
       );
@@ -169,6 +228,7 @@ export async function developDocumentation() {
   console.log("Aurelius running at http://127.0.0.1:" + port + " (Ctrl+C to stop)");
 
   const close = () => {
+    rebuilder.cancel();
     watchers.forEach((watcher) => watcher.close());
     clients.forEach((client) => client.end());
     server.close();

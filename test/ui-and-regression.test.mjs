@@ -30,7 +30,7 @@ test("built HTML includes dark theme, theme toggle, breadcrumbs, a11y, mobile, a
     assert.match(gettingStarted, /:root\[data-theme="dark"\]/);
     assert.match(gettingStarted, /:focus-visible/);
     assert.match(gettingStarted, /prefers-reduced-motion:\s*reduce/);
-    assert.match(gettingStarted, /<mark>\$1<\/mark>/);
+    assert.match(gettingStarted, /<mark>" \+ escapeHtml\(match\[0\]\) \+ "<\/mark>/);
     assert.match(gettingStarted, /search-empty/);
     assert.match(gettingStarted, /max-width:\s*68ch/);
   } finally {

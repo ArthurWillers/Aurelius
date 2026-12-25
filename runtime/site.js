@@ -49,13 +49,26 @@
   }
 
   function highlightText(value, query) {
-    var safe = escapeHtml(value);
+    var text = value == null ? "" : String(value);
     var tokens = String(query || "").trim().split(/\s+/).filter(function (t) { return t.length >= 2; });
-    if (!tokens.length) return safe;
+    if (!tokens.length) return escapeHtml(text);
     tokens.sort(function (a, b) { return b.length - a.length; });
     var escaped = tokens.map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); });
-    var pattern = new RegExp("(" + escaped.join("|") + ")", "gi");
-    return safe.replace(pattern, "<mark>$1</mark>");
+    var pattern = new RegExp(escaped.join("|"), "gi");
+    var output = "";
+    var lastIndex = 0;
+    var match;
+    while ((match = pattern.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        output += escapeHtml(text.slice(lastIndex, match.index));
+      }
+      output += "<mark>" + escapeHtml(match[0]) + "</mark>";
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < text.length) {
+      output += escapeHtml(text.slice(lastIndex));
+    }
+    return output;
   }
 
   function renderResults(entries, query) {
