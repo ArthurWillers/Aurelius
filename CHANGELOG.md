@@ -2,6 +2,14 @@
 
 All notable changes to Aurelius are documented in this file.
 
+## v1.2.1 (2026-12-25)
+
+### Skills & agent docs
+- Updated portable `.agents/skills/aurelius-documentation` (`SKILL.md` and `references/content-contract.md`) to cover MCP dual-era consumption, CLI JSON commands, `i18n`, audience blocks, `aliases`/`synonyms`, `draft`, `types`/`rules`/`views`, and `visibility` vs MCP filtering.
+- Updated `.agents/skills/documentation-migration/SKILL.md` to reflect `aliases` redirects/search indexing and declarative `views/*.json` (`{{view:id}}`).
+- Updated `AGENTS.md` to prioritize MCP and CLI JSON before reading `dist/`.
+- Upgraded generated skills in `core/skills.mjs` (`SKILLS_VERSION = "1.2.0"`) with status transitions, built-in validation invariants, applicable site `rules`, real `i18n` locales/glossary, and parity diagnostic codes.
+
 ## v1.2.0 (2026-12-24)
 
 ### MCP dual-era (`2026-07-28` + legacy)

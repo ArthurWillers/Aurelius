@@ -1,6 +1,6 @@
 {
   "name": "@avw/aurelius",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Static documentation framework for people and agents.",
   "private": true,
   "license": "MIT",
