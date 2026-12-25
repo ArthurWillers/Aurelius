@@ -309,6 +309,39 @@ test("MCP notifications never execute tools or emit responses", async () => {
   }
 });
 
+test("MCP serializes concurrent calls and replies in request order", async () => {
+  const messages = Array.from({ length: 16 }, (_, index) => {
+    const id = index + 1;
+    const isCheck = id % 2 === 1;
+    return {
+      jsonrpc: "2.0",
+      id,
+      method: "tools/call",
+      params: isCheck
+        ? { name: "aurelius_check", arguments: {} }
+        : { name: "aurelius_tree", arguments: { locale: "en" } },
+    };
+  });
+  const { responses, code } = await sendMcpLines(bilingualExample, messages);
+  assert.equal(code, 0);
+  assert.equal(responses.length, 16);
+  assert.deepEqual(
+    responses.map((r) => r.id),
+    Array.from({ length: 16 }, (_, index) => index + 1),
+  );
+  for (const response of responses) {
+    assert.equal(response.result.isError, false);
+    const data = JSON.parse(response.result.content[0].text);
+    if (response.id % 2 === 1) {
+      assert.ok(Array.isArray(data.issues));
+      assert.ok(data.summary);
+    } else {
+      assert.ok(Array.isArray(data.nodes));
+      assert.ok(data.documentCount > 0);
+    }
+  }
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },

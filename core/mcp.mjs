@@ -355,17 +355,26 @@ export function startMcpServer({ siteRoot }) {
     }
   };
 
+  // shortcut: serializes dispatch to avoid racing on build.mjs module globals, upgrade to explicit site context if parallel MCP calls are needed
+  let queue = Promise.resolve();
+
+  const processLine = async (trimmed) => {
+    let msg;
+    try {
+      msg = JSON.parse(trimmed);
+    } catch (error) {
+      process.stderr.write("[aurelius-mcp] Invalid JSON: " + error.message + "\n");
+      return;
+    }
+    await handleMessage(msg);
+  };
+
   const rl = readline.createInterface({ input: process.stdin, terminal: false });
   rl.on("line", (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
-    try {
-      const msg = JSON.parse(trimmed);
-      handleMessage(msg).catch((err) => {
-        process.stderr.write("[aurelius-mcp] " + (err?.stack || err) + "\n");
-      });
-    } catch (error) {
-      process.stderr.write("[aurelius-mcp] Invalid JSON: " + error.message + "\n");
-    }
+    queue = queue.then(() => processLine(trimmed)).catch((err) => {
+      process.stderr.write("[aurelius-mcp] " + (err?.stack || err) + "\n");
+    });
   });
 }
