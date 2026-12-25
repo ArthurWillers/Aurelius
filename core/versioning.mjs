@@ -132,6 +132,7 @@ async function collectVersionDocIds(versionSiteRoot, siteConfig) {
       throw error;
     }
     for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);
       else if (entry.isFile() && entry.name.endsWith(".md")) {

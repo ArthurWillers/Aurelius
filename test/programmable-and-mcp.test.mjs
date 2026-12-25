@@ -418,6 +418,47 @@ test("MCP validates tool arguments against declared schemas with -32602", async 
   }
 });
 
+test("MCP filters dotfiles, draft: true, and non-public visibility from tree, search, and read", async () => {
+  const siteDir = await makeTempSite({
+    navigation: { primary: ["public-doc"], sections: [{ label: "Docs", items: ["public-doc"] }] },
+  }, {
+    "public.md": "---\nid: public-doc\ntitle: Public Page\ndescription: Visible.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nvisiblemarker123\n",
+    ".hidden.md": "---\nid: hidden-doc\ntitle: Hidden Dotfile\ndescription: Secret dotfile.\ntype: guide\nstatus: active\nvisibility: public\n---\n\nhiddenmarker456\n",
+    "draft.md": "---\nid: draft-doc\ntitle: Draft Page\ndescription: Draft.\ntype: guide\nstatus: draft\nvisibility: public\ndraft: true\n---\n\ndraftmarker789\n",
+    "internal.md": "---\nid: internal-doc\ntitle: Internal Page\ndescription: Internal.\ntype: guide\nstatus: active\nvisibility: internal\n---\n\ninternalmarker000\n",
+  });
+  try {
+    const { responses, code } = await sendMcpLines(siteDir, [
+      { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "aurelius_tree", arguments: {} } },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aurelius_search", arguments: { query: "visiblemarker123" } } },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "aurelius_search", arguments: { query: "hiddenmarker456" } } },
+      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "aurelius_search", arguments: { query: "draftmarker789" } } },
+      { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "aurelius_search", arguments: { query: "internalmarker000" } } },
+      { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: ["public-doc", "hidden-doc", "draft-doc", "internal-doc"] } } },
+    ]);
+    assert.equal(code, 0);
+    assert.equal(responses.length, 6);
+
+    const tree = JSON.parse(responses[0].result.content[0].text);
+    assert.deepEqual(tree.nodes.map((n) => n.id), ["public-doc"]);
+
+    assert.equal(JSON.parse(responses[1].result.content[0].text).resultCount, 1);
+    assert.equal(JSON.parse(responses[2].result.content[0].text).resultCount, 0);
+    assert.equal(JSON.parse(responses[3].result.content[0].text).resultCount, 0);
+    assert.equal(JSON.parse(responses[4].result.content[0].text).resultCount, 0);
+
+    const readData = JSON.parse(responses[5].result.content[0].text);
+    const byId = new Map(readData.documents.map((doc) => [doc.id, doc]));
+    assert.notEqual(byId.get("public-doc").found, false);
+    assert.match(byId.get("public-doc").markdown, /visiblemarker123/);
+    assert.equal(byId.get("hidden-doc").found, false);
+    assert.equal(byId.get("draft-doc").found, false);
+    assert.equal(byId.get("internal-doc").found, false);
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },

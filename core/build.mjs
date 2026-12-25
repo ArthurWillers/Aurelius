@@ -560,6 +560,7 @@ async function collectFiles(directory, extension) {
   const files = [];
 
   for (const entry of entries) {
+    if (entry.name.startsWith(".")) continue;
     const file = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       files.push(...(await collectFiles(file, extension)));

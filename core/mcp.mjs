@@ -181,10 +181,18 @@ function truncateWithHint(payload, maxTokens, hint) {
   };
 }
 
+function isReadableDocument(doc) {
+  if (!doc || doc.draft) return false;
+  if (String(doc.visibility || "").toLowerCase() !== "public") return false;
+  const segments = String(doc.sourcePath || "").split(/[/\\]/);
+  return !segments.some((segment) => segment.startsWith("."));
+}
+
 export async function queryTree({ siteRoot, locale = null, responseFormat = "concise", maxTokens = null }) {
   const snap = await loadSiteSnapshot({ siteArgument: siteRoot, locale });
+  const readableDocs = snap.documents.filter(isReadableDocument);
   const result = buildTreeMap({
-    documents: snap.documents,
+    documents: readableDocs,
     config: snap.config,
     locale: snap.locale,
     detailed: responseFormat === "detailed",
@@ -194,11 +202,12 @@ export async function queryTree({ siteRoot, locale = null, responseFormat = "con
 
 export async function querySearch({ siteRoot, query, locale = null, limit = 10, responseFormat = "concise" }) {
   const snap = await loadSiteSnapshot({ siteArgument: siteRoot, locale });
-  const index = buildSearchIndex(snap.documents, {
+  const readableDocs = snap.documents.filter(isReadableDocument);
+  const index = buildSearchIndex(readableDocs, {
     locale: snap.config.i18n ? snap.locale : null,
     glossary: snap.config.glossary || null,
   });
-  const docById = new Map(snap.documents.map((doc) => [doc.id, doc]));
+  const docById = new Map(readableDocs.map((doc) => [doc.id, doc]));
   const tokens = String(query || "").split(/\s+/).map(normalizeQueryTerm).filter(Boolean);
   const agg = new Map();
 
@@ -260,7 +269,8 @@ export async function querySearch({ siteRoot, query, locale = null, limit = 10, 
 
 export async function queryRead({ siteRoot, ids, section = null, locale = null, maxTokens = 4000 }) {
   const snap = await loadSiteSnapshot({ siteArgument: siteRoot, locale });
-  const docById = new Map(snap.documents.map((doc) => [doc.id, doc]));
+  const readableDocs = snap.documents.filter(isReadableDocument);
+  const docById = new Map(readableDocs.map((doc) => [doc.id, doc]));
   const requestedIds = (Array.isArray(ids) ? ids : [ids]).filter(Boolean).slice(0, 8);
   const documents = [];
   let usedTokens = 0;
