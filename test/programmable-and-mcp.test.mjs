@@ -488,6 +488,21 @@ test("MCP reads serverInfo.version from package.json and sanitizes absolute path
   }
 });
 
+test("MCP supports server/discover without prior initialize", async () => {
+  const pkg = JSON.parse(await readFile(path.join(projectRoot, "package.json"), "utf8"));
+  const { responses, code } = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "server/discover", params: {} },
+  ]);
+  assert.equal(code, 0);
+  assert.equal(responses.length, 1);
+  const res = responses[0].result;
+  assert.deepEqual(res.supportedVersions, ["2026-07-28", "2025-06-18", "2025-03-26", "2024-11-05"]);
+  assert.deepEqual(res.capabilities, { tools: {} });
+  assert.deepEqual(res.serverInfo, { name: "aurelius", version: pkg.version });
+  assert.equal(res.tools.length, 5);
+  assert.ok(res.tools.every((t) => t.annotations.readOnlyHint === true && t.annotations.openWorldHint === false));
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },
