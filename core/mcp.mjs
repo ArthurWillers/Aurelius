@@ -416,6 +416,7 @@ export async function callMcpTool({ siteRoot, name, args = {} }) {
 
 export function startMcpServer({ siteRoot }) {
   let legacyInitialized = false;
+  const cancelledIds = new Set();
 
   const send = (message) => {
     process.stdout.write(JSON.stringify(message) + "\n");
@@ -563,6 +564,17 @@ export function startMcpServer({ siteRoot }) {
     }
 
     if (method === "ping") {
+      if (era === "modern") {
+        send({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32601,
+            message: `Method not found: ping is not supported in protocol version ${MODERN_PROTOCOL_VERSION}.`,
+          },
+        });
+        return;
+      }
       send({ jsonrpc: "2.0", id, result: {} });
       return;
     }
@@ -668,13 +680,43 @@ export function startMcpServer({ siteRoot }) {
       send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: invalid JSON." } });
       return;
     }
-    await handleMessage(msg);
+    const id = msg && !Array.isArray(msg) && isValidRequestId(msg.id) ? msg.id : undefined;
+    if (id !== undefined && cancelledIds.has(id)) {
+      cancelledIds.delete(id);
+      return;
+    }
+    try {
+      await handleMessage(msg);
+    } finally {
+      if (id !== undefined) cancelledIds.delete(id);
+    }
   };
+
+  const isCancelNotification = (msg) =>
+    Boolean(
+      msg &&
+      typeof msg === "object" &&
+      !Array.isArray(msg) &&
+      msg.jsonrpc === "2.0" &&
+      msg.method === "notifications/cancelled" &&
+      (!Object.hasOwn(msg, "id") || msg.id === undefined),
+    );
 
   const rl = readline.createInterface({ input: process.stdin, terminal: false });
   rl.on("line", (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
+    try {
+      const peek = JSON.parse(trimmed);
+      if (isCancelNotification(peek)) {
+        if (isValidRequestId(peek.params?.requestId)) {
+          cancelledIds.add(peek.params.requestId);
+        }
+        return;
+      }
+    } catch {
+      // Fall through so processLine emits the -32700 parse error in queue order.
+    }
     queue = queue.then(() => processLine(trimmed)).catch((err) => {
       process.stderr.write("[aurelius-mcp] " + (err?.stack || err) + "\n");
     });

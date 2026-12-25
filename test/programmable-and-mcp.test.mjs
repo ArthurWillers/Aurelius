@@ -681,6 +681,34 @@ test("MCP returns -32022 for unsupported modern versions, keeps error channels s
   }
 });
 
+test("MCP cancels queued requests silently and removes ping only in modern era", async () => {
+  const modernMeta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+  const cancelled = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+    { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+    { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: "settlement" } } },
+    { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 3 } },
+    { jsonrpc: "2.0", id: 4, method: "tools/list", params: {} },
+  ]);
+  assert.equal(cancelled.code, 0);
+  assert.deepEqual(cancelled.responses.map((r) => r.id), [1, 2, 4]);
+  assert.equal(cancelled.responses[2].result.tools.length, 5);
+
+  const pingByEra = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "ping" },
+    { jsonrpc: "2.0", id: 2, method: "ping", params: { _meta: modernMeta } },
+    { jsonrpc: "2.0", id: 3, method: "tools/list", params: { _meta: modernMeta } },
+  ]);
+  assert.equal(pingByEra.code, 0);
+  assert.deepEqual(pingByEra.responses[0], { jsonrpc: "2.0", id: 1, result: {} });
+  assert.equal(pingByEra.responses[1].id, 2);
+  assert.equal(pingByEra.responses[1].result, undefined);
+  assert.equal(pingByEra.responses[1].error.code, -32601);
+  assert.equal(pingByEra.responses[2].id, 3);
+  assert.equal(pingByEra.responses[2].result.resultType, "complete");
+  assert.equal(pingByEra.responses[2].result.tools.length, 5);
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },
