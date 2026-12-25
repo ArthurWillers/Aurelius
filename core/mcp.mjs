@@ -295,6 +295,9 @@ export function startMcpServer({ siteRoot }) {
 
   const handleMessage = async (msg) => {
     if (!msg || typeof msg !== "object") return;
+    if (typeof msg.method === "string" && (!Object.hasOwn(msg, "id") || msg.id === undefined)) {
+      return;
+    }
     const { id, method, params } = msg;
 
     if (method === "initialize") {
@@ -307,10 +310,6 @@ export function startMcpServer({ siteRoot }) {
           serverInfo: { name: "aurelius", version: "1.0.0" },
         },
       });
-      return;
-    }
-
-    if (method === "notifications/initialized") {
       return;
     }
 

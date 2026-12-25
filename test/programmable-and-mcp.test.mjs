@@ -76,6 +76,44 @@ function sendMcpSession(siteDir, messages) {
   });
 }
 
+function sendMcpLines(siteDir, lines) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["cli.mjs", "mcp", "--site", siteDir], {
+      cwd: projectRoot,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const rawLines = [];
+    const responses = [];
+    let buffer = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      const parts = buffer.split("\n");
+      buffer = parts.pop() || "";
+      for (const line of parts) {
+        if (!line.trim()) continue;
+        rawLines.push(line);
+        responses.push(JSON.parse(line));
+      }
+    });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (buffer.trim()) {
+        rawLines.push(buffer);
+        responses.push(JSON.parse(buffer));
+      }
+      resolve({ responses, rawLines, stderr, code });
+    });
+    for (const line of lines) {
+      child.stdin.write((typeof line === "string" ? line : JSON.stringify(line)) + "\n");
+    }
+    child.stdin.end();
+  });
+}
+
 test("schema types validate decision/question/proposal invariants and aurelius new scaffolds templates", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },
@@ -241,6 +279,33 @@ test("aurelius_check over MCP never executes site.config.json hooks", async () =
   } finally {
     await rm(siteDir, { recursive: true, force: true });
     await rm(markerDir, { recursive: true, force: true });
+  }
+});
+
+test("MCP notifications never execute tools or emit responses", async () => {
+  const siteDir = await makeTempSite({}, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+    "broken.md": "No frontmatter here.",
+  });
+  try {
+    const onlyNotifications = await sendMcpLines(siteDir, [
+      { jsonrpc: "2.0", method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+      { jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 99 } },
+    ]);
+    assert.equal(onlyNotifications.code, 0);
+    assert.equal(onlyNotifications.responses.length, 0);
+    assert.equal(onlyNotifications.rawLines.length, 0);
+    assert.equal(onlyNotifications.stderr, "");
+
+    const followedByRequest = await sendMcpLines(siteDir, [
+      { jsonrpc: "2.0", method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+      { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+    ]);
+    assert.equal(followedByRequest.code, 0);
+    assert.equal(followedByRequest.responses.length, 1);
+    assert.equal(followedByRequest.responses[0].id, 1);
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
   }
 });
 
