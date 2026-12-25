@@ -709,6 +709,53 @@ test("MCP cancels queued requests silently and removes ping only in modern era",
   assert.equal(pingByEra.responses[2].result.tools.length, 5);
 });
 
+test("MCP rejects oversized lines, batches, id:null, invalid JSON, and handles EOF without newline", async () => {
+  const oversized = "x".repeat(1024 * 1024 + 16);
+  const { responses, code } = await sendMcpLines(bilingualExample, [
+    [{ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "aurelius_check", arguments: {} } }],
+    "{broken",
+    { jsonrpc: "2.0", id: null, method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+    oversized,
+    { jsonrpc: "2.0", id: 2, method: "ping" },
+  ]);
+  assert.equal(code, 0);
+  assert.equal(responses.length, 5);
+
+  assert.equal(responses[0].id, null);
+  assert.equal(responses[0].error.code, -32600);
+  assert.match(responses[0].error.message, /batch/i);
+
+  assert.equal(responses[1].id, null);
+  assert.equal(responses[1].error.code, -32700);
+
+  assert.equal(responses[2].id, null);
+  assert.equal(responses[2].error.code, -32600);
+
+  assert.equal(responses[3].id, null);
+  assert.equal(responses[3].error.code, -32600);
+  assert.match(responses[3].error.message, /maximum line size/i);
+
+  assert.deepEqual(responses[4], { jsonrpc: "2.0", id: 2, result: {} });
+
+  // Input ending at EOF without a trailing newline
+  const noNewline = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["cli.mjs", "mcp", "--site", bilingualExample], {
+      cwd: projectRoot,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let out = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => { out += chunk; });
+    child.on("error", reject);
+    child.on("close", (exitCode) => resolve({ exitCode, out }));
+    child.stdin.end(JSON.stringify({ jsonrpc: "2.0", id: 7, method: "server/discover", params: {} }));
+  });
+  assert.equal(noNewline.exitCode, 0);
+  const parsed = JSON.parse(noNewline.out.trim());
+  assert.equal(parsed.id, 7);
+  assert.equal(parsed.result.resultType, "complete");
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },

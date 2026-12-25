@@ -1,6 +1,5 @@
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import { loadSiteSnapshot } from "./build.mjs";
 import { buildDocumentation } from "./versioning.mjs";
 import { buildSearchIndex, lookupSearchIndex, normalizeQueryTerm } from "./search-index.mjs";
@@ -21,6 +20,7 @@ const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 const SERVER_INFO = Object.freeze({ name: "aurelius", version: SERVER_VERSION });
 const STATIC_CACHE_TTL_MS = 300000;
+const MAX_LINE_BYTES = 1024 * 1024;
 
 function modernMeta() {
   return {
@@ -702,8 +702,7 @@ export function startMcpServer({ siteRoot }) {
       (!Object.hasOwn(msg, "id") || msg.id === undefined),
     );
 
-  const rl = readline.createInterface({ input: process.stdin, terminal: false });
-  rl.on("line", (line) => {
+  const enqueueLine = (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
     try {
@@ -720,5 +719,70 @@ export function startMcpServer({ siteRoot }) {
     queue = queue.then(() => processLine(trimmed)).catch((err) => {
       process.stderr.write("[aurelius-mcp] " + (err?.stack || err) + "\n");
     });
+  };
+
+  const enqueueOversizedError = () => {
+    queue = queue.then(() => {
+      send({
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message: `Invalid Request: message exceeds maximum line size of ${MAX_LINE_BYTES} bytes.`,
+        },
+      });
+    }).catch((err) => {
+      process.stderr.write("[aurelius-mcp] " + (err?.stack || err) + "\n");
+    });
+  };
+
+  let pending = Buffer.alloc(0);
+  let discardingOversizedLine = false;
+
+  process.stdin.on("data", (chunk) => {
+    let data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
+    let offset = 0;
+
+    while (offset < data.length) {
+      const newlineIndex = data.indexOf(0x0a, offset);
+
+      if (discardingOversizedLine) {
+        if (newlineIndex === -1) return;
+        discardingOversizedLine = false;
+        offset = newlineIndex + 1;
+        continue;
+      }
+
+      if (newlineIndex === -1) {
+        const rest = data.subarray(offset);
+        if (pending.length + rest.length > MAX_LINE_BYTES) {
+          pending = Buffer.alloc(0);
+          discardingOversizedLine = true;
+          enqueueOversizedError();
+          return;
+        }
+        pending = pending.length === 0 ? Buffer.from(rest) : Buffer.concat([pending, rest]);
+        return;
+      }
+
+      const slice = data.subarray(offset, newlineIndex);
+      if (pending.length + slice.length > MAX_LINE_BYTES) {
+        pending = Buffer.alloc(0);
+        enqueueOversizedError();
+      } else {
+        const lineBuf = pending.length === 0 ? slice : Buffer.concat([pending, slice]);
+        pending = Buffer.alloc(0);
+        enqueueLine(lineBuf.toString("utf8"));
+      }
+      offset = newlineIndex + 1;
+    }
+  });
+
+  process.stdin.on("end", () => {
+    if (!discardingOversizedLine && pending.length > 0) {
+      const tail = pending.toString("utf8");
+      pending = Buffer.alloc(0);
+      enqueueLine(tail);
+    }
   });
 }
