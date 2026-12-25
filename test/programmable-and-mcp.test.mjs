@@ -459,6 +459,35 @@ test("MCP filters dotfiles, draft: true, and non-public visibility from tree, se
   }
 });
 
+test("MCP reads serverInfo.version from package.json and sanitizes absolute paths in tool errors", async () => {
+  const pkg = JSON.parse(await readFile(path.join(projectRoot, "package.json"), "utf8"));
+  const siteDir = await makeTempSite({}, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+    "broken.md": "Missing frontmatter.",
+  });
+  try {
+    const { responses, code } = await sendMcpLines(siteDir, [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: "home" } } },
+      { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+    ]);
+    assert.equal(code, 0);
+    assert.equal(responses.length, 3);
+    assert.equal(responses[0].result.serverInfo.version, pkg.version);
+
+    const resolvedSite = path.resolve(siteDir);
+    for (const errResp of [responses[1], responses[2]]) {
+      assert.equal(errResp.result.isError, true);
+      const text = errResp.result.content[0].text;
+      assert.match(text, /content\/broken\.md/);
+      assert.equal(text.includes(siteDir), false, `unexpected absolute path in: ${text}`);
+      assert.equal(text.includes(resolvedSite), false, `unexpected resolved path in: ${text}`);
+    }
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },

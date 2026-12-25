@@ -1,3 +1,5 @@
+import { readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
 import readline from "node:readline";
 import { loadSiteSnapshot } from "./build.mjs";
 import { buildDocumentation } from "./versioning.mjs";
@@ -6,6 +8,10 @@ import { estimateTokens, CHARS_PER_TOKEN } from "./tokens.mjs";
 import { resolvePageTypes } from "./schema-types.mjs";
 import { stripAudienceBlocks } from "./content.mjs";
 import { buildTreeMap } from "./tree-map.mjs";
+
+const { version: SERVER_VERSION } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+);
 
 const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze(["2025-06-18", "2025-03-26", "2024-11-05"]);
 const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
@@ -31,6 +37,21 @@ function invalidParams(message) {
 
 function isValidRequestId(id) {
   return typeof id === "string" || (typeof id === "number" && Number.isInteger(id));
+}
+
+function sanitizeErrorMessage(error, siteRoot) {
+  let text = String(error?.message || error);
+  if (!siteRoot) return text;
+  const resolved = path.resolve(siteRoot);
+  const candidates = new Set([resolved]);
+  try {
+    candidates.add(realpathSync(resolved));
+  } catch {}
+  for (const root of candidates) {
+    const withSep = root.endsWith(path.sep) ? root : root + path.sep;
+    text = text.replaceAll(withSep, "").replaceAll(root, ".");
+  }
+  return text;
 }
 
 function assertOptionalNonEmptyString(args, field) {
@@ -445,7 +466,7 @@ export function startMcpServer({ siteRoot }) {
         result: {
           protocolVersion,
           capabilities: { tools: {} },
-          serverInfo: { name: "aurelius", version: "1.0.0" },
+          serverInfo: { name: "aurelius", version: SERVER_VERSION },
         },
       });
       return;
@@ -504,7 +525,7 @@ export function startMcpServer({ siteRoot }) {
             jsonrpc: "2.0",
             id,
             result: {
-              content: [{ type: "text", text: String(error?.message || error) }],
+              content: [{ type: "text", text: sanitizeErrorMessage(error, siteRoot) }],
               isError: true,
             },
           });
