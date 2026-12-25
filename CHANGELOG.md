@@ -2,6 +2,15 @@
 
 All notable changes to Aurelius are documented in this file.
 
+## v1.2.2 (2026-12-25)
+
+### Build, dev server & reliability
+- Split `core/build.mjs` into focused modules under `core/build/` (`context`, `loader`, `markdown`, `diagrams`, `diagrams-mermaid`, `html`, `emit`, `agent-artifacts`, `init`).
+- Improved `core/dev.mjs` rebuild scheduling (`createRebuildScheduler`) and deduplicated watched paths (`collectWatchTargets`).
+- Hardened `core/hooks.mjs` timeout and output buffer handling.
+- Escaped highlighted search matches safely in `runtime/site.js`.
+- Added regression test suites for build context concurrency, dev rebuilds/syntax highlighting, and hooks.
+
 ## v1.2.1 (2026-12-25)
 
 ### Skills & agent docs
