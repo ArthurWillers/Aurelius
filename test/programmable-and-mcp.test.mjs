@@ -618,6 +618,69 @@ test("MCP adds _meta and resultType only on modern responses while keeping tool 
   assert.equal(responses[4].result.isError, responses[5].result.isError);
 });
 
+test("MCP returns -32022 for unsupported modern versions, keeps error channels separate, and matches annotations", async () => {
+  const modernMeta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+  const badMeta = { "io.modelcontextprotocol/protocolVersion": "2099-01-01" };
+  const siteDir = await makeTempSite({}, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+    "broken.md": "Missing frontmatter.",
+  });
+  try {
+    const { responses, code } = await sendMcpLines(siteDir, [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+      { jsonrpc: "2.0", id: 2, method: "server/discover", params: { _meta: badMeta } },
+      { jsonrpc: "2.0", id: 3, method: "tools/list", params: { _meta: badMeta } },
+      { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "aurelius_schema", arguments: {}, _meta: badMeta } },
+      { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: "home" } } },
+      { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: "home" }, _meta: modernMeta } },
+      { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: [] } } },
+      { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "aurelius_read", arguments: { ids: [] }, _meta: modernMeta } },
+      { jsonrpc: "2.0", id: 9, method: "server/discover", params: {} },
+      { jsonrpc: "2.0", id: 10, method: "tools/list", params: {} },
+      { jsonrpc: "2.0", id: 11, method: "tools/list", params: { _meta: modernMeta } },
+    ]);
+    assert.equal(code, 0);
+    assert.equal(responses.length, 11);
+
+    for (const idx of [1, 2, 3]) {
+      assert.equal(responses[idx].result, undefined);
+      assert.equal(responses[idx].error.code, -32022);
+      assert.deepEqual(responses[idx].error.data, { supported: ["2026-07-28"], requested: "2099-01-01" });
+    }
+
+    // Domain errors stay isError: true with sanitized paths in both eras
+    assert.equal(responses[4].result.isError, true);
+    assert.equal(responses[4].result._meta, undefined);
+    assert.equal(responses[4].result.resultType, undefined);
+    assert.equal(responses[5].result.isError, true);
+    assert.equal(responses[5].result.resultType, "complete");
+    assert.ok(responses[5].result._meta);
+    assert.equal(responses[4].result.content[0].text.includes(siteDir), false);
+    assert.equal(responses[5].result.content[0].text.includes(siteDir), false);
+
+    // Validation errors stay JSON-RPC -32602 with no result in both eras
+    for (const idx of [6, 7]) {
+      assert.equal(responses[idx].result, undefined);
+      assert.equal(responses[idx].error.code, -32602);
+    }
+
+    // Annotations are identical across server/discover, legacy tools/list, and modern tools/list
+    const ann = (resp) => resp.result.tools.map((t) => ({ name: t.name, annotations: t.annotations }));
+    assert.deepEqual(ann(responses[8]), ann(responses[9]));
+    assert.deepEqual(ann(responses[9]), ann(responses[10]));
+    for (const tool of responses[10].result.tools) {
+      assert.deepEqual(tool.annotations, {
+        readOnlyHint: true,
+        idempotentHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      });
+    }
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },
