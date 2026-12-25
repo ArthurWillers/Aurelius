@@ -1,6 +1,6 @@
 # Aurelius Content Contract
 
-Every file in `content/` is Markdown with simple frontmatter. The required fields are `id`, `title`, `description`, `type`, `status`, and `visibility`. Use comma-separated lists for `tags`, `related`, `source_refs`, and, when needed, `authors`. `updated` accepts a date or a free-form editorial version.
+Every file in `content/` (or `content/<locale>/` when `i18n` is configured) is Markdown with simple frontmatter. Required fields are `id`, `title`, `description`, `type`, `status`, and `visibility`. Use comma-separated lists for `tags`, `related`, `source_refs`, `aliases`, `synonyms`, and, when needed, `authors`. `updated` accepts a date or a free-form editorial version.
 
 ```markdown
 ---
@@ -11,6 +11,8 @@ type: architecture
 status: observed
 visibility: internal
 tags: security, identity
+aliases: auth-flow, legacy-auth
+synonyms: login, sign-in
 related: authorization, audit
 source_refs: ../app/AuthService.php, ../routes/web.php
 authors: Platform, Security
@@ -19,13 +21,28 @@ diagram: authentication-flow
 ---
 ```
 
+## Core frontmatter rules
+
 - `id` is unique and stable; `home` is the home page.
 - `related` may point only to another existing `id`.
 - `source_refs` is resolved from the site root and must exist when declared. Paths containing `..` may cite local sources outside the site directory; they remain textual provenance in the API and are not copied to `dist`. For an external technical source that readers can retrieve, use a stable public `https://` URL.
-- `visibility` is descriptive metadata, not access control. Every file in `content/` is emitted to HTML, search, the API, `llms.txt`, and `llms-full.txt`; do not put secrets in the site, and protect the publication or separate the inputs when content is internal.
-- The supported Markdown subset includes H1–H4 headings, paragraphs, emphasis, links, inline and fenced code, tables, blockquotes, callouts, rules, and flat lists. Headings inside code fences do not create sections or anchors. Prefer simple equivalents for extensions outside this contract.
+- `visibility` is descriptive metadata, not access control for static builds: `aurelius build` emits every non-dotfile page under `content/` to HTML, search, the API, `llms.txt`, and `llms-full.txt`. Never put secrets in a site. By contrast, MCP `aurelius_tree`, `aurelius_search`, and `aurelius_read` filter out dotfiles/dot-directories, `draft: true`, and pages with `visibility !== "public"` by default.
+- `draft: true` marks an unpublished draft (excluded from MCP reads/search/tree; never use on translations).
+- `aliases` declares old or alternative slugs: Aurelius emits redirects in all locales, appends to `_redirects`, indexes them for search, and checks for collisions (`alias-collision`).
+- `synonyms` adds page-local search synonyms (complements site-wide `glossary` in `site.config.json`).
+- `search_boost` (number) adjusts search ranking weight; `search_exclude: true` omits the page from search indexes.
+- `i18n: source-only` keeps a page in `defaultLocale` without flagging missing translations.
+- Typed pages (`types` in `site.config.json`) add type-specific fields such as `superseded_by` (required when `decision` has `status: superseded`) and `closed_by` (required when `question` has `status: closed`).
+
+## Markdown, anchors, views, and audience blocks
+
+- Supported Markdown subset: H1–H4 headings, paragraphs, emphasis, links, inline and fenced code, tables, blockquotes, callouts, rules, and flat lists. Headings inside code fences do not create sections or anchors.
+- Explicit heading anchors use `## Heading title {#stable-id}`. In bilingual sites, keep `{#stable-id}` identical across locales so section-level parity checks (`i18n-heading-id-mismatch`, `i18n-stale-section`) track the same section.
+- Audience blocks let a single source tailor projections without duplicating files:
+  - `<!-- aurelius:agent-only --> ... <!-- /aurelius:agent-only -->` appears in agent Markdown/MCP/API projections and is omitted from human HTML.
+  - `<!-- aurelius:human-only --> ... <!-- /aurelius:human-only -->` appears in human HTML and is omitted from agent Markdown/MCP projections.
 - `diagram` points to the `id` of a JSON source in `diagrams/`.
-- `{{diagram:id}}` includes any visual that is not a Canvas; `{{canvas:id}}` includes a Canvas.
+- `{{diagram:id}}` embeds any non-Canvas visual; `{{canvas:id}}` embeds a Canvas; `{{view:id}}` embeds a declarative view defined in `views/<id>.json`.
 - `asset:file.ext` points to `assets/file.ext`, which is copied to the output.
 
 ## Readable architecture
@@ -53,7 +70,7 @@ Architectures are declarative: describe nodes, zones, and relationships; Aureliu
 
 Use a 4px grid for `x`, `y`, `width`, and `height`; do not overlap nodes. `label` is a short human phrase, `detail` contains the technical data, and `tag` identifies the category. The resulting SVG includes a title and description for screen readers, a legend built only from the types actually used, and an action to copy the vector on the page.
 
-The build produces `markdown/{id}.md`, `api/documents/{id}.json`, `api/graph.json`, `api/search.json`, `api/search-index.json`, `api/manifest.json`, JSON schemas, `llms.txt`, and `llms-full.txt`. Document metadata lives in `api/documents/{id}.json` (not repeated as YAML frontmatter in `markdown/{id}.md`). Each document JSON also exposes `preamble` and per-section `markdown`, `headingPath`, `href`, and `diagrams` references so agents can retrieve a single section after looking up a normalized term in `api/search-index.json`. These files are the preferred interface for agents; `dist/` is never an editing source.
+The build produces `markdown/{id}.md`, `api/documents/{id}.json`, `api/graph.json`, `api/tree.json`, `api/search.json`, `api/search-index.json`, `api/manifest.json`, JSON schemas, `llms.txt`, and `llms-full.txt` (per locale when `i18n` is enabled). Document metadata lives in `api/documents/{id}.json` (not repeated as YAML frontmatter in `markdown/{id}.md`). Each document JSON also exposes `preamble` and per-section `markdown`, `headingPath`, `href`, and `diagrams` references so agents can retrieve a single section after looking up a normalized term in `api/search-index.json`—or query the same data live via `aurelius mcp` / CLI JSON. `dist/` is never an editing source.
 
 ## Visual sources
 

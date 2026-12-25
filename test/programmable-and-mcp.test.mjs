@@ -759,6 +759,16 @@ test("MCP rejects oversized lines, batches, id:null, invalid JSON, and handles E
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },
+    rules: [
+      {
+        id: "decision-needs-refs",
+        targetType: "decision",
+        when: { field: "sourceRefs", op: "exists", value: false },
+        severity: "error",
+        message: "Decisions must cite source_refs.",
+      },
+    ],
+    glossary: { settlement: ["acerto"] },
   }, {
     "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
   });
@@ -767,9 +777,18 @@ test("skills install, detect local user edits, and update never overwrites edite
     assert.equal(installRes.results.length, 4);
     assert.ok(installRes.results.every((r) => r.action === "installed"));
 
-    // Edit one skill locally
     const decisionSkill = path.join(siteDir, ".agents", "skills", "aurelius-decision", "SKILL.md");
-    await writeFile(decisionSkill, (await readFile(decisionSkill, "utf8")) + "\nCustom team note.\n", "utf8");
+    const paritySkill = path.join(siteDir, ".agents", "skills", "aurelius-parity", "SKILL.md");
+    const decisionBody = await readFile(decisionSkill, "utf8");
+    const parityBody = await readFile(paritySkill, "utf8");
+    assert.match(decisionBody, /## Status transitions/);
+    assert.match(decisionBody, /decision-missing-supersession/);
+    assert.match(decisionBody, /decision-needs-refs/);
+    assert.match(parityBody, /i18n-stale-section/);
+    assert.match(parityBody, /`settlement`/);
+
+    // Edit one skill locally
+    await writeFile(decisionSkill, decisionBody + "\nCustom team note.\n", "utf8");
 
     const status = JSON.parse(runCli("skills", "status", "--site", siteDir, "--json").stdout);
     assert.equal(status.skills.find((s) => s.name === "aurelius-decision").state, "edited");

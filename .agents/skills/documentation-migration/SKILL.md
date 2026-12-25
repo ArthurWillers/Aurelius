@@ -29,11 +29,11 @@ When the destination is an Aurelius site, also use the repository's `aurelius-do
 
 - Give each migrated document a stable `id`; map Obsidian wikilinks only after their target ID is known. Use Aurelius `doc:` links for resolved internal references.
 - Map only substantiated implementation facts to `source_refs`. If a source-note path is used as a reference, preserve that file within the site so the reference resolves; do not fill `source_refs` merely to record that a note was migrated.
-- Convert tags only after normalizing their vocabulary. Preserve aliases, unresolved links, original paths, and migration decisions in a report or other explicitly chosen metadata—Aurelius's standard content contract does not make them automatic link aliases.
+- Convert tags only after normalizing their vocabulary. Map former slugs that still need redirects to frontmatter `aliases` (Aurelius emits redirect pages, updates `_redirects`, indexes them for search, and checks for collisions), and map alternative search terms to `synonyms` or site-wide `glossary`. Keep unresolved links, original paths, and migration decisions in a migration report.
 - Translate a Canvas to a semantic Aurelius diagram envelope when the visual communicates useful relationships. Preserve its groups, node types, positions where useful, edges, labels, summary, and source references. Do not replace a Canvas with a screenshot.
-- A Base is a query/view definition, not a document. Preserve its `.base` source and choose explicitly between a static exported view, a narrative index, a custom target implementation, or an unsupported-item record. Do not represent a static table as a live view.
+- A Base is a query/view definition, not a document. Preserve its `.base` source and choose explicitly between an Aurelius declarative view (`views/<id>.json` embedded with `{{view:id}}`, when its filters/grouping fit Aurelius's closed declarative model), a static exported table, a narrative index, or an unsupported-item record. Do not represent a static table as a live view.
 
-Run `aurelius check --site <site>` after source changes. Build only when a generated projection is requested, then confirm the expected agent-facing API entries and affected documents are present.
+Run `aurelius check --site <site> --json` after source changes. Build only when a generated projection is requested, then confirm the expected agent-facing API entries and affected documents are present.
 
 ## Extending to another application
 
