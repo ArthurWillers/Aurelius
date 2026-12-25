@@ -342,6 +342,43 @@ test("MCP serializes concurrent calls and replies in request order", async () =>
   }
 });
 
+test("MCP protocol handles ping, version negotiation, and JSON-RPC error codes", async () => {
+  const { responses, code } = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "ping" },
+    { jsonrpc: "2.0", id: 2, method: "initialize", params: { protocolVersion: "2024-11-05" } },
+    { jsonrpc: "2.0", id: 3, method: "initialize", params: { protocolVersion: "2099-01-01" } },
+    { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "does_not_exist", arguments: {} } },
+    "{not-json",
+    [{ jsonrpc: "2.0", id: 5, method: "ping" }],
+    { jsonrpc: "2.0", id: null, method: "tools/list", params: {} },
+    { jsonrpc: "2.0", id: null, method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+  ]);
+  assert.equal(code, 0);
+  assert.equal(responses.length, 8);
+
+  assert.deepEqual(responses[0], { jsonrpc: "2.0", id: 1, result: {} });
+  assert.equal(responses[1].result.protocolVersion, "2024-11-05");
+  assert.equal(responses[2].result.protocolVersion, "2025-06-18");
+
+  assert.equal(responses[3].id, 4);
+  assert.equal(responses[3].result, undefined);
+  assert.equal(responses[3].error.code, -32602);
+
+  assert.equal(responses[4].id, null);
+  assert.equal(responses[4].error.code, -32700);
+
+  assert.equal(responses[5].id, null);
+  assert.equal(responses[5].error.code, -32600);
+
+  assert.equal(responses[6].id, null);
+  assert.equal(responses[6].result, undefined);
+  assert.equal(responses[6].error.code, -32600);
+
+  assert.equal(responses[7].id, null);
+  assert.equal(responses[7].result, undefined);
+  assert.equal(responses[7].error.code, -32600);
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },

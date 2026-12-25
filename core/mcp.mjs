@@ -7,12 +7,25 @@ import { resolvePageTypes } from "./schema-types.mjs";
 import { stripAudienceBlocks } from "./content.mjs";
 import { buildTreeMap } from "./tree-map.mjs";
 
+const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze(["2025-06-18", "2025-03-26", "2024-11-05"]);
+const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
 const READ_ONLY_ANNOTATIONS = Object.freeze({
   readOnlyHint: true,
   idempotentHint: true,
   destructiveHint: false,
   openWorldHint: false,
 });
+
+function invalidParams(message) {
+  const error = new Error(message);
+  error.code = -32602;
+  return error;
+}
+
+function isValidRequestId(id) {
+  return typeof id === "string" || (typeof id === "number" && Number.isInteger(id));
+}
 
 export const MCP_TOOLS = Object.freeze([
   {
@@ -284,7 +297,7 @@ export async function callMcpTool({ siteRoot, name, args = {} }) {
     case "aurelius_check":
       return queryCheck({ siteRoot, strict: args.strict });
     default:
-      throw new Error(`Unknown MCP tool: ${name}`);
+      throw invalidParams(`Unknown MCP tool: ${name}`);
   }
 }
 
@@ -294,22 +307,73 @@ export function startMcpServer({ siteRoot }) {
   };
 
   const handleMessage = async (msg) => {
-    if (!msg || typeof msg !== "object") return;
-    if (typeof msg.method === "string" && (!Object.hasOwn(msg, "id") || msg.id === undefined)) {
+    if (!msg || typeof msg !== "object" || Array.isArray(msg)) {
+      send({
+        jsonrpc: "2.0",
+        id: null,
+        error: {
+          code: -32600,
+          message: Array.isArray(msg)
+            ? "Invalid Request: batch requests are not supported."
+            : "Invalid Request: message must be a JSON object.",
+        },
+      });
       return;
     }
+
+    if (msg.jsonrpc !== "2.0" || typeof msg.method !== "string" || !msg.method) {
+      send({
+        jsonrpc: "2.0",
+        id: Object.hasOwn(msg, "id") && isValidRequestId(msg.id) ? msg.id : null,
+        error: { code: -32600, message: "Invalid Request: expected jsonrpc '2.0' and non-empty string method." },
+      });
+      return;
+    }
+
+    if (!Object.hasOwn(msg, "id") || msg.id === undefined) {
+      return;
+    }
+
+    if (!isValidRequestId(msg.id)) {
+      send({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Invalid Request: request id must be a string or integer, not null." },
+      });
+      return;
+    }
+
     const { id, method, params } = msg;
 
+    if (params !== undefined && (params === null || typeof params !== "object" || Array.isArray(params))) {
+      send({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32602, message: "Invalid params: params must be an object." },
+      });
+      return;
+    }
+
     if (method === "initialize") {
+      const requestedVersion = params?.protocolVersion;
+      const protocolVersion =
+        typeof requestedVersion === "string" && SUPPORTED_PROTOCOL_VERSIONS.includes(requestedVersion)
+          ? requestedVersion
+          : LATEST_PROTOCOL_VERSION;
       send({
         jsonrpc: "2.0",
         id,
         result: {
-          protocolVersion: params?.protocolVersion || "2024-11-05",
+          protocolVersion,
           capabilities: { tools: {} },
           serverInfo: { name: "aurelius", version: "1.0.0" },
         },
       });
+      return;
+    }
+
+    if (method === "ping") {
+      send({ jsonrpc: "2.0", id, result: {} });
       return;
     }
 
@@ -319,11 +383,27 @@ export function startMcpServer({ siteRoot }) {
     }
 
     if (method === "tools/call") {
+      if (!params || typeof params.name !== "string" || !params.name.trim()) {
+        send({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Invalid params: tools/call requires a non-empty string 'name'." },
+        });
+        return;
+      }
+      if (params.arguments !== undefined && (params.arguments === null || typeof params.arguments !== "object" || Array.isArray(params.arguments))) {
+        send({
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32602, message: "Invalid params: 'arguments' must be an object." },
+        });
+        return;
+      }
       try {
         const data = await callMcpTool({
           siteRoot,
-          name: params?.name,
-          args: params?.arguments || {},
+          name: params.name,
+          args: params.arguments || {},
         });
         send({
           jsonrpc: "2.0",
@@ -334,25 +414,31 @@ export function startMcpServer({ siteRoot }) {
           },
         });
       } catch (error) {
-        send({
-          jsonrpc: "2.0",
-          id,
-          result: {
-            content: [{ type: "text", text: String(error?.message || error) }],
-            isError: true,
-          },
-        });
+        if (error?.code === -32602) {
+          send({
+            jsonrpc: "2.0",
+            id,
+            error: { code: -32602, message: error.message },
+          });
+        } else {
+          send({
+            jsonrpc: "2.0",
+            id,
+            result: {
+              content: [{ type: "text", text: String(error?.message || error) }],
+              isError: true,
+            },
+          });
+        }
       }
       return;
     }
 
-    if (id !== undefined) {
-      send({
-        jsonrpc: "2.0",
-        id,
-        error: { code: -32601, message: `Method not found: ${method}` },
-      });
-    }
+    send({
+      jsonrpc: "2.0",
+      id,
+      error: { code: -32601, message: `Method not found: ${method}` },
+    });
   };
 
   // shortcut: serializes dispatch to avoid racing on build.mjs module globals, upgrade to explicit site context if parallel MCP calls are needed
@@ -364,6 +450,7 @@ export function startMcpServer({ siteRoot }) {
       msg = JSON.parse(trimmed);
     } catch (error) {
       process.stderr.write("[aurelius-mcp] Invalid JSON: " + error.message + "\n");
+      send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error: invalid JSON." } });
       return;
     }
     await handleMessage(msg);
