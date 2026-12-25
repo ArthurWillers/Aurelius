@@ -2,6 +2,22 @@
 
 All notable changes to Aurelius are documented in this file.
 
+## v1.2.0 (2026-12-24)
+
+### MCP dual-era (`2026-07-28` + legacy)
+- Added `server/discover` without requiring prior `initialize`, returning `supportedVersions`, `capabilities`, `serverInfo`, and the 5 static `tools`.
+- Negotiated protocol era **per request** without locking connection state: legacy clients (`2025-06-18`, `2025-03-26`, `2024-11-05`) use `initialize`; modern stateless clients pass `params._meta["io.modelcontextprotocol/protocolVersion"] = "2026-07-28"`. Uninitialized legacy requests return `-32002` teaching both paths.
+- Rejected unsupported legacy versions in `initialize` with `-32602` (listing supported versions in `data.supported`, instead of silently falling back to `2025-06-18`), and rejected unsupported modern versions with `-32022` and `data: { supported, requested }`.
+- Added modern response envelope (`resultType: "complete"` and `_meta` with `protocolVersion` and `serverInfo`) strictly on `2026-07-28` responses; legacy responses remain unchanged.
+- Added honest cache hints (`ttlMs: 300000`, `cacheScope: "private"`) on modern `server/discover` and `tools/list`, omitted on `tools/call` and legacy responses.
+- Kept tool annotations (`readOnlyHint: true`, `idempotentHint: true`, `destructiveHint: false`, `openWorldHint: false`) identical across `server/discover` and both `tools/list` eras, and kept domain errors (`isError: true`) separate from JSON-RPC protocol errors.
+
+### MCP transport hygiene & docs
+- Supported `notifications/cancelled` on stdio to skip queued requests before execution without emitting responses.
+- Removed `ping` only in the `2026-07-28` era (`-32601` without breaking the session), keeping legacy `ping` returning `{}`.
+- Bounded NDJSON line reading to 1 MiB (`1048576` bytes), returning `-32600` (`id: null`) on oversized lines without crashing or stalling subsequent requests, and handled EOF without trailing newline.
+- Updated `docs/mcp-design.md`, `README.md`, and `CHANGELOG.md` with the dual-era contract, limits, and `2026-07-28` spec divergences.
+
 ## v1.1.0 (2026-12-24)
 
 ### MCP security

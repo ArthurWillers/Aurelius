@@ -152,7 +152,14 @@ Aurelius ships a read-only stdio JSON-RPC 2.0 (NDJSON) MCP server with 5 tools s
 - `aurelius_schema` — declared page types, rules, views, i18n config, and glossary
 - `aurelius_check` — structured validation and translation parity diagnostics (`site.config.json` hooks never run via MCP)
 
-By default, `aurelius_tree`, `aurelius_search`, and `aurelius_read` filter out dotfiles, pages with `draft: true`, and pages with non-`public` visibility. Requests run sequentially over NDJSON, and tool arguments are validated explicitly against each tool schema (invalid values return JSON-RPC `-32602`).
+The server supports **both MCP eras per request** on the same stdio stream:
+
+- **Modern stateless (`2026-07-28`):** call `server/discover` directly without `initialize`, or send `params._meta["io.modelcontextprotocol/protocolVersion"] = "2026-07-28"`. Responses include `resultType: "complete"`, `_meta`, and cache hints (`ttlMs: 300000`, `cacheScope: "private"`) on `server/discover` and `tools/list` (omitted on `tools/call`). Unsupported versions return `-32022` with `data.supported` and `data.requested`. `ping` returns `-32601` without breaking the session.
+- **Legacy (`2025-06-18`, `2025-03-26`, `2024-11-05`):** requires `initialize` before `tools/*`. Responses omit modern envelope fields, and `ping` returns `{}`. Unsupported versions return `-32602` listing supported legacy versions instead of falling back silently.
+
+By default, `aurelius_tree`, `aurelius_search`, and `aurelius_read` filter out dotfiles, pages with `draft: true`, and pages with non-`public` visibility. Requests run sequentially over NDJSON (1 MiB max line size; EOF without trailing newline is supported), `notifications/cancelled` skips queued requests before execution, and tool arguments are validated explicitly against each tool schema (`-32602`).
+
+See [docs/mcp-design.md](docs/mcp-design.md) for the full dual-era contract, error codes, limits, and spec divergences.
 
 Example MCP client configuration:
 
