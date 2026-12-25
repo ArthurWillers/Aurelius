@@ -144,13 +144,15 @@ A complete bilingual example lives in `examples/bilingual-docs/`. Single-languag
 
 ## MCP server (read-only stdio)
 
-Aurelius ships a read-only stdio JSON-RPC 2.0 MCP server with 5 tools sharing the same `core/` APIs as the CLI:
+Aurelius ships a read-only stdio JSON-RPC 2.0 (NDJSON) MCP server with 5 tools sharing the same `core/` APIs as the CLI:
 
 - `aurelius_tree` — documentation tree with types, status, translation fallback flags, and estimated tokens per node
 - `aurelius_search` — compact inverted index search with diacritic folding, aliases/glossary synonyms, and token costs
-- `aurelius_read` — read 1–8 pages or sections in clean Markdown with `max_tokens` cap and truncation hint
+- `aurelius_read` — read 1–8 pages or sections in clean Markdown with `max_tokens` cap (`1–200000`, default `4000`) and truncation hint
 - `aurelius_schema` — declared page types, rules, views, i18n config, and glossary
-- `aurelius_check` — structured validation and translation parity diagnostics
+- `aurelius_check` — structured validation and translation parity diagnostics (`site.config.json` hooks never run via MCP)
+
+By default, `aurelius_tree`, `aurelius_search`, and `aurelius_read` filter out dotfiles, pages with `draft: true`, and pages with non-`public` visibility. Requests run sequentially over NDJSON, and tool arguments are validated explicitly against each tool schema (invalid values return JSON-RPC `-32602`).
 
 Example MCP client configuration:
 
@@ -183,7 +185,7 @@ docs/
 
 Each Markdown document has frontmatter with a stable `id`. Use `doc:` links for internal documents, `asset:` links for published assets, and `related` for explicit semantic relationships. The build writes human-facing HTML plus `llms.txt`, Markdown exports, and `api/` JSON projections for agents (including `api/search-index.json` for compact term-to-section lookup).
 
-`visibility` is metadata, not access control: every document under `content/` is emitted into all projections. Protect internal deployments at the host or use separate site inputs, and never put secrets in a site. Local `source_refs` are checked as provenance but are not copied into the generated output.
+`visibility` is metadata, not access control for static builds: `aurelius build` emits every non-dotfile document under `content/` into all projections. Protect internal deployments at the host or use separate site inputs, and never put secrets in a site. The MCP read, search, and tree tools filter out dotfiles, `draft: true`, and non-`public` visibility by default. Local `source_refs` are checked as provenance but are not copied into the generated output.
 
 ## Publish complete documentation versions
 
