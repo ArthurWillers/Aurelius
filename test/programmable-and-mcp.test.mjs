@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -213,6 +213,35 @@ test("stdio MCP server exposes 5 read-only tools and handles all 5 calls against
   const cliSchema = JSON.parse(runCli("schema", "--site", productDocsExample).stdout);
   assert.equal(cliSchema.apiVersion, 1);
   assert.deepEqual(cliSchema.types, {});
+});
+
+test("aurelius_check over MCP never executes site.config.json hooks", async () => {
+  const markerDir = await mkdtemp(path.join(os.tmpdir(), "aurelius-hook-marker-"));
+  const markerPath = path.join(markerDir, "ran.txt");
+  const hookCommand = `node -e "require('node:fs').writeFileSync(${JSON.stringify(markerPath)}, 'ran')"`;
+  const siteDir = await makeTempSite({
+    hooks: {
+      beforeCheck: [{ command: hookCommand, veto: true }],
+      afterCheck: [{ command: hookCommand }],
+    },
+  }, {
+    "home.md": "---\nid: home\ntitle: Home\ndescription: H.\ntype: overview\nstatus: active\nvisibility: public\n---\n\nHi\n",
+  });
+  try {
+    const { responses } = await sendMcpSession(siteDir, [
+      { jsonrpc: "2.0", id: 1, method: "initialize", params: {} },
+      { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "aurelius_check", arguments: {} } },
+    ]);
+    const checkResp = responses.find((r) => r.id === 2);
+    assert.equal(checkResp.result.isError, false);
+    const data = JSON.parse(checkResp.result.content[0].text);
+    assert.equal(data.ok, true);
+    assert.equal(data.hooks, undefined);
+    await assert.rejects(access(markerPath));
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+    await rm(markerDir, { recursive: true, force: true });
+  }
 });
 
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {

@@ -251,7 +251,7 @@ export async function querySchema({ siteRoot }) {
 }
 
 export async function queryCheck({ siteRoot, strict = false }) {
-  return buildDocumentation({ site: siteRoot, checkOnly: true, json: true, strict: Boolean(strict) });
+  return buildDocumentation({ site: siteRoot, checkOnly: true, json: true, strict: Boolean(strict), runHooks: false });
 }
 
 export async function callMcpTool({ siteRoot, name, args = {} }) {

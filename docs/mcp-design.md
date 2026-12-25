@@ -1,6 +1,6 @@
 # Aurelius MCP Server — v1 Design
 
-The Aurelius v1 MCP server exposes documentation to AI agents over **stdio JSON-RPC 2.0**, strictly **read-only**, reusing the same `core/` APIs that power the CLI and static build. No parallel index, no embedded LLM, and no write surface.
+The Aurelius v1 MCP server exposes documentation to AI agents over **stdio JSON-RPC 2.0**, strictly **read-only**, reusing the same `core/` APIs that power the CLI and static build. No parallel index, no embedded LLM, no write surface, and no shell execution (configured `site.config.json` hooks never run via MCP).
 
 ## Transport and hygiene
 
@@ -26,7 +26,7 @@ Common optional parameters where applicable:
 | `aurelius_search` | Query the compact inverted index and return ranked document/section matches with heading path and estimated token cost. | `core/search-index.mjs` |
 | `aurelius_read` | Read a full document or a single section (by `id` + optional `section`) in Markdown, including provenance header. | `core/content.mjs` + `markdownForCopy` |
 | `aurelius_schema` | Return declared page types, frontmatter schema, and configured rules/views. | `core/schemas.mjs` + site config schema |
-| `aurelius_check` | Run validation and parity diagnostics, returning structured issues (`code`, `severity`, `file`, `line`, `locale`, `suggestion`). | `core/validation.mjs` + `core/i18n.mjs` |
+| `aurelius_check` | Run validation and parity diagnostics with hooks disabled (`beforeCheck`/`afterCheck` never run via MCP), returning structured issues (`code`, `severity`, `file`, `line`, `locale`, `suggestion`). | `core/validation.mjs` + `core/i18n.mjs` |
 
 ## Explicitly out of scope for v1
 

@@ -145,10 +145,10 @@ async function collectVersionDocIds(versionSiteRoot, siteConfig) {
   return ids;
 }
 
-export async function buildDocumentation({ site: siteArgument, checkOnly = process.argv.includes("--check"), json = false, strict = false } = {}) {
+export async function buildDocumentation({ site: siteArgument, checkOnly = process.argv.includes("--check"), json = false, strict = false, runHooks: shouldRunHooks = true } = {}) {
   const site = await loadVersionedSite(siteArgument);
   if (!site.config.versioning) {
-    return buildSiteDocumentation({ siteRoot: site.siteRoot, checkOnly, json, strict });
+    return buildSiteDocumentation({ siteRoot: site.siteRoot, checkOnly, json, strict, runHooks: shouldRunHooks });
   }
 
   const docIdsByVersion = {};
@@ -164,6 +164,7 @@ export async function buildDocumentation({ site: siteArgument, checkOnly = proce
       checkOnly,
       json: checkOnly && json,
       strict,
+      runHooks: shouldRunHooks,
       versionNavigation: {
         current: version,
         latestId: site.config.versioning.current,

@@ -2883,6 +2883,7 @@ async function build({
   checkOnly = process.argv.includes("--check"),
   json = false,
   strict = false,
+  runHooks: shouldRunHooks = true,
   versionNavigation = null,
 } = {}) {
   if (siteRootOverride) {
@@ -2947,9 +2948,9 @@ async function build({
   };
 
   if (checkOnly && json) {
-    const hookResults = [
-      ...runHooks("beforeCheck", config, { siteRoot, outputDirectory }),
-    ];
+    const hookResults = shouldRunHooks
+      ? [...runHooks("beforeCheck", config, { siteRoot, outputDirectory })]
+      : [];
     let issues = await validate(documents, diagrams, config, siteRoot, { collect: true });
     let i18nReport = null;
     if (bilingualData) {
@@ -2997,7 +2998,9 @@ async function build({
         });
       }
     }
-    hookResults.push(...runHooks("afterCheck", config, { siteRoot, outputDirectory }));
+    if (shouldRunHooks) {
+      hookResults.push(...runHooks("afterCheck", config, { siteRoot, outputDirectory }));
+    }
     return {
       ok: errorCount === 0,
       issues,
@@ -3015,7 +3018,7 @@ async function build({
   }
 
   if (checkOnly) {
-    runHooks("beforeCheck", config, { siteRoot, outputDirectory });
+    if (shouldRunHooks) runHooks("beforeCheck", config, { siteRoot, outputDirectory });
     let issues = await validate(documents, diagrams, config, siteRoot, { collect: true });
     let i18nReport = null;
     if (bilingualData) {
@@ -3060,11 +3063,11 @@ async function build({
       }
     }
     console.log(formatTokenReport(tokens));
-    runHooks("afterCheck", config, { siteRoot, outputDirectory });
+    if (shouldRunHooks) runHooks("afterCheck", config, { siteRoot, outputDirectory });
     return;
   }
 
-  runHooks("beforeBuild", config, { siteRoot, outputDirectory });
+  if (shouldRunHooks) runHooks("beforeBuild", config, { siteRoot, outputDirectory });
 
   {
     const buildIssues = applyIssueSeverities(
@@ -3451,7 +3454,7 @@ async function build({
   console.log(
     "Documentation built in " + path.relative(process.cwd(), outputDirectory),
   );
-  runHooks("afterBuild", config, { siteRoot, outputDirectory });
+  if (shouldRunHooks) runHooks("afterBuild", config, { siteRoot, outputDirectory });
 }
 
 export async function syncI18n({ siteArgument, docId = null, locale = null, sectionId = null, ack = false }) {
