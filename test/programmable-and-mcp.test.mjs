@@ -569,6 +569,45 @@ test("MCP negotiates dual-era per request without locking connection state", asy
   assert.equal(mixed.responses[3].result.isError, false);
 });
 
+test("MCP adds _meta and resultType only on modern responses while keeping tool content identical", async () => {
+  const pkg = JSON.parse(await readFile(path.join(projectRoot, "package.json"), "utf8"));
+  const modernMeta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+  const { responses, code } = await sendMcpLines(bilingualExample, [
+    { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } },
+    { jsonrpc: "2.0", id: 2, method: "server/discover", params: {} },
+    { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} },
+    { jsonrpc: "2.0", id: 4, method: "tools/list", params: { _meta: modernMeta } },
+    { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "aurelius_schema", arguments: {} } },
+    { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "aurelius_schema", arguments: {}, _meta: modernMeta } },
+  ]);
+  assert.equal(code, 0);
+  assert.equal(responses.length, 6);
+
+  const expectedMeta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/serverInfo": { name: "aurelius", version: pkg.version },
+  };
+
+  assert.equal(responses[0].result.resultType, undefined);
+  assert.equal(responses[0].result._meta, undefined);
+
+  assert.equal(responses[1].result.resultType, "complete");
+  assert.deepEqual(responses[1].result._meta, expectedMeta);
+
+  assert.equal(responses[2].result.resultType, undefined);
+  assert.equal(responses[2].result._meta, undefined);
+  assert.equal(responses[3].result.resultType, "complete");
+  assert.deepEqual(responses[3].result._meta, expectedMeta);
+  assert.deepEqual(responses[2].result.tools, responses[3].result.tools);
+
+  assert.equal(responses[4].result.resultType, undefined);
+  assert.equal(responses[4].result._meta, undefined);
+  assert.equal(responses[5].result.resultType, "complete");
+  assert.deepEqual(responses[5].result._meta, expectedMeta);
+  assert.deepEqual(responses[4].result.content, responses[5].result.content);
+  assert.equal(responses[4].result.isError, responses[5].result.isError);
+});
+
 test("skills install, detect local user edits, and update never overwrites edited skills", async () => {
   const siteDir = await makeTempSite({
     types: { decision: true, question: true, proposal: true },

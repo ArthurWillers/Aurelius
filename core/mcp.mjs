@@ -20,6 +20,13 @@ const LATEST_LEGACY_PROTOCOL_VERSION = LEGACY_PROTOCOL_VERSIONS[0];
 const META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 const SERVER_INFO = Object.freeze({ name: "aurelius", version: SERVER_VERSION });
+
+function modernMeta() {
+  return {
+    [META_PROTOCOL_VERSION]: MODERN_PROTOCOL_VERSION,
+    [META_SERVER_INFO]: SERVER_INFO,
+  };
+}
 const MAX_TOKENS_MIN = 1;
 const MAX_TOKENS_MAX = 200000;
 const SEARCH_LIMIT_MIN = 1;
@@ -499,10 +506,12 @@ export function startMcpServer({ siteRoot }) {
         jsonrpc: "2.0",
         id,
         result: {
+          resultType: "complete",
           supportedVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
           capabilities: { tools: {} },
           serverInfo: SERVER_INFO,
           tools: MCP_TOOLS,
+          _meta: modernMeta(),
         },
       });
       return;
@@ -569,7 +578,10 @@ export function startMcpServer({ siteRoot }) {
     }
 
     if (method === "tools/list") {
-      send({ jsonrpc: "2.0", id, result: { tools: MCP_TOOLS } });
+      const result = era === "modern"
+        ? { resultType: "complete", tools: MCP_TOOLS, _meta: modernMeta() }
+        : { tools: MCP_TOOLS };
+      send({ jsonrpc: "2.0", id, result });
       return;
     }
 
@@ -596,13 +608,15 @@ export function startMcpServer({ siteRoot }) {
           name: params.name,
           args: params.arguments || {},
         });
+        const result = {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+          isError: false,
+          ...(era === "modern" ? { resultType: "complete", _meta: modernMeta() } : {}),
+        };
         send({
           jsonrpc: "2.0",
           id,
-          result: {
-            content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
-            isError: false,
-          },
+          result,
         });
       } catch (error) {
         if (error?.code === -32602) {
@@ -618,6 +632,7 @@ export function startMcpServer({ siteRoot }) {
             result: {
               content: [{ type: "text", text: sanitizeErrorMessage(error, siteRoot) }],
               isError: true,
+              ...(era === "modern" ? { resultType: "complete", _meta: modernMeta() } : {}),
             },
           });
         }
