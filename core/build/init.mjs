@@ -25,7 +25,7 @@ function starterConfig(title, logoFileName = "logo.svg") {
         siteDescription: "Static documentation for people and agents.",
         language: "en",
         outputDirectory: "dist",
-        framework: { name: "Aurelius", version: "1.2.3" },
+        framework: { name: "Aurelius", version: "1.2.4" },
         brand: {
           title: "Documentation",
           kicker: "knowledge base",

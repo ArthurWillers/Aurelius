@@ -2,6 +2,11 @@
 
 All notable changes to Aurelius are documented in this file.
 
+## v1.2.4 (2026-12-29)
+
+### Security
+- Ran `npm audit fix` (no `--force`) to update `dompurify` to `3.5.2` and `es-toolkit` to `1.54.0`, resolving the remaining high-severity advisories (`GHSA-mc5p-3gj7-h877` and DOMPurify advisories). `npm audit` now reports 0 vulnerabilities.
+
 ## v1.2.3 (2026-12-29)
 
 ### Security
