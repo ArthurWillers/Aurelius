@@ -2,6 +2,11 @@
 
 All notable changes to Aurelius are documented in this file.
 
+## v1.2.3 (2026-12-29)
+
+### Security
+- Overrode transitive `katex` dependency to `^0.18.2` to fix `GHSA-238p-pmpm-9mq7` without bumping `mermaid` to a breaking major version.
+
 ## v1.2.2 (2026-12-25)
 
 ### Build, dev server & reliability
